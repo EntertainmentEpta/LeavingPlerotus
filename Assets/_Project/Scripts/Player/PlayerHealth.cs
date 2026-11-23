@@ -1076,9 +1076,17 @@ public class PlayerHealth : MonoBehaviour
         bool sameSequence = sequence != null && ReferenceEquals(sequence, acceptedStunSequence);
         if (isStunned || isDead || (stunImmunityTimer > 0 && !sameSequence)) return false;
 
-        // Verifica se está em dash (não pode ser stunado durante dash)
-        DashM dashScript = GetComponent<DashM>();
-        if (dashScript != null && dashScript.isDashing) return false;
+        // Verifica se está em dash (não pode ser stunado durante dash; se estiver na janela de Esquiva Perfeita, aciona Perfect Dash)
+        DashM dashScript = GetComponent<DashM>() ?? GetComponentInParent<DashM>();
+        if (dashScript != null)
+        {
+            if (dashScript.IsInPerfectDodgeWindow)
+            {
+                dashScript.TriggerPerfectDodge(null);
+                return false;
+            }
+            if (dashScript.isDashing || dashScript.IsPerfectDodgeInvulnerable) return false;
+        }
 
         if (sequence != null)
         {
@@ -1347,7 +1355,7 @@ public class PlayerHealth : MonoBehaviour
         if (attacker != null && attacker.TryGetComponent(out DummyHealth enemyAttacker))
         {
             var shield = BoomerangWeapon.ActiveShieldOn(this);
-            if (shield != null && shield.CoversMeleeAttacker(enemyAttacker)) return;
+            if (shield != null && shield.TryHandleMeleeBlockOrParry(enemyAttacker)) return;
         }
 
         // 0. Checagem de Esquiva Perfeita (Perfect Dash): se estiver na janela inicial do dash, cancela o dano e ativa o contra-ataque

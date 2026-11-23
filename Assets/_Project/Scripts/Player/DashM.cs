@@ -63,8 +63,11 @@ public class DashM : MonoBehaviour
     public static DashM Instance { get; private set; }
 
     [Header("Esquiva Perfeita (Perfect Dash)")]
-    [Tooltip("Janela inicial em segundos para qualificar uma esquiva perfeita.")]
-    public float perfectDodgeWindowDuration = 0.14f;
+    [Tooltip("Janela inicial em segundos para qualificar uma esquiva perfeita ao receber dano/impacto real.")]
+    public float perfectDodgeWindowDuration = 0.10f;
+    [Tooltip("Cooldown interno (segundos reais após o fim do slow-mo) antes de poder ativar outra Esquiva Perfeita.")]
+    public float perfectDodgeInternalCooldown = 3.5f;
+    private float perfectDodgeCooldownEndTime = -999f;
     private bool isInPerfectDodgeWindow = false;
     private bool isNextAttackGuaranteedCrit = false;
     private float critBuffEndTime = 0f;
@@ -111,7 +114,7 @@ public class DashM : MonoBehaviour
 
     [Header("Biomassa do Traje (Esquiva Perfeita)")]
     [Tooltip("Biomassa (0-100) concedida ao SuitHealingSystem a cada Esquiva Perfeita. No máximo 1x por esquiva.")]
-    public float perfectDodgeBiomassReward = 35f;
+    public float perfectDodgeBiomassReward = 20f;
     private bool perfectDodgeBiomassAwarded = false;
 
     public bool IsPerfectDodgeInvulnerable => isPerfectDodgeRoutineRunning || perfectDodgePostInvulTimer > 0f;
@@ -149,7 +152,8 @@ public class DashM : MonoBehaviour
     public float MaxCooldown => (playerAttributes != null && playerAttributes.dashCooldownMultiplier > 0) ? dashCooldown * playerAttributes.dashCooldownMultiplier : dashCooldown;
     public int DashesLeft => dashesLeft;
     public int MaxDashes => Mathf.Max(1, maxDashes + bonusDashes);
-    public bool IsInPerfectDodgeWindow => isDashing && isInPerfectDodgeWindow;
+    public bool IsInPerfectDodgeWindow => isDashing && isInPerfectDodgeWindow && !isCurrentDashPerfectTriggered && Time.unscaledTime >= perfectDodgeCooldownEndTime;
+    public bool IsPerfectDodgeOnCooldown => Time.unscaledTime < perfectDodgeCooldownEndTime;
     public bool IsNextAttackGuaranteedCrit => isNextAttackGuaranteedCrit && Time.unscaledTime <= critBuffEndTime;
     public bool IsRecharging => dashesLeft < MaxDashes;
 
@@ -474,8 +478,15 @@ public class DashM : MonoBehaviour
 
     private IEnumerator PerformDash()
     {
+        bool usedHyperChargeDash = HasPerfectDodgeCharge;
+
         isDashing = true;
-        isInPerfectDodgeWindow = true;
+        isCurrentDashPerfectTriggered = false;
+        perfectDodgeBiomassAwarded = false; // Libera a recompensa de Biomassa para este novo dash
+
+        // Janela de Perfect Dash só abre em dashes normais (não na Sobrecarga) e fora do cooldown interno.
+        // O disparo acontece SOMENTE quando um golpe, projétil, laser ou stun REAL atinge o jogador durante essa janela.
+        isInPerfectDodgeWindow = !usedHyperChargeDash && Time.unscaledTime >= perfectDodgeCooldownEndTime;
 
         PlayDashSound();
 
@@ -488,34 +499,8 @@ public class DashM : MonoBehaviour
             invulEndCoroutine = null;
         }
 
-        // Checagem proativa de Esquiva Perfeita no instante exato da ativação
-        isCurrentDashPerfectTriggered = false;
-        perfectDodgeBiomassAwarded = false; // Libera a recompensa de Biomassa para este novo dash
-        if (IsAnyImminentAttackNearby(out GameObject imminentAttacker))
-        {
-            isCurrentDashPerfectTriggered = true;
-            TriggerPerfectDodge(imminentAttacker);
-        }
-
-        // Layer Phasing (Atravessar inimigos como fantasma) APENAS no Perfect Dash!
-        if (isCurrentDashPerfectTriggered && enableLayerPhasing)
-        {
-            if (restoreCollisionCoroutine != null)
-            {
-                StopCoroutine(restoreCollisionCoroutine);
-                restoreCollisionCoroutine = null;
-            }
-            EnablePhasingCollision();
-        }
-
-        // Invulnerabilidade (I-Frames) no Perfect Dash
-        if (isCurrentDashPerfectTriggered && playerHealth != null)
-        {
-            playerHealth.isInvulnerable = true;
-        }
-
         // Se o jogador estiver com a Sobrecarga do Perfect Dash ativa, gasta a sobrecarga como um DASH EXTRA LIVRE!
-        if (HasPerfectDodgeCharge)
+        if (usedHyperChargeDash)
         {
             ConsumePerfectDodgeCharge();
             Debug.Log("⚡ [DashM] Dash Livre Extra executado usando a Sobrecarga do Perfect Dash!");
@@ -677,8 +662,11 @@ public class DashM : MonoBehaviour
 
     public void TriggerPerfectDodge(GameObject attacker = null)
     {
+        if (isCurrentDashPerfectTriggered && isDashing) return;
+
         isCurrentDashPerfectTriggered = true;
         isInPerfectDodgeWindow = false;
+        perfectDodgeCooldownEndTime = Time.unscaledTime + perfectDodgeInternalCooldown;
 
         Tier4EffectManager t4 = GetComponent<Tier4EffectManager>() ?? GetComponentInChildren<Tier4EffectManager>();
         if (t4 != null)
@@ -1060,6 +1048,7 @@ public class DashM : MonoBehaviour
         Time.timeScale = 1.0f;
 
         isPerfectDodgeRoutineRunning = false;
+        perfectDodgeCooldownEndTime = Time.unscaledTime + perfectDodgeInternalCooldown;
 
         // 8. Recompensa estendida ao jogador: I-frames generosos adicionais (milissegundos vitais)
         perfectDodgePostInvulTimer = perfectDodgePostInvulnerability;

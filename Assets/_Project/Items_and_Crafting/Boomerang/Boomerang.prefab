@@ -118,8 +118,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 102033f37adfbb54692c4c0efde58ec4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BoomerangShieldVFX
-  shieldCenterOffset: {x: 0, y: 1.08, z: 0.62}
-  shieldPlaneEuler: {x: 15, y: 0, z: 0}
+  shieldCenterOffset: {x: 0, y: 1.32, z: 0.7}
+  shieldPlaneEuler: {x: 8, y: 0, z: 0}
   orbitAroundPlayerBody: 0
   bodyOrbitRadius: 0.75
   bodyOrbitSpeed: 540
@@ -128,6 +128,11 @@ MonoBehaviour:
   shieldPrimaryColor: {r: 0.15, g: 0.92, b: 1, a: 0.9}
   shieldCoreColor: {r: 0.92, g: 0.98, b: 1, a: 0.95}
   parryWindowColor: {r: 1, g: 0.92, b: 0.35, a: 1}
+  parryImpactVfxPrefab: {fileID: 2081698408336584660, guid: e190bf97c041e58448af6b043116cba0, type: 3}
+  parrySparksVfxPrefab: {fileID: 496913248247719083, guid: c483142edbf33dc4d9014c13724a0175, type: 3}
+  guardBreakVfxPrefab: {fileID: 952961124639765284, guid: 1095a5c9f65bfbe4383f63d5d1886c65, type: 3}
+  parryHitStopDuration: 0.09
+  parryHitStopTimeScale: 0.08
   enableMeleeParalysisUpgrade: 0
   shieldParalysisDuration: 1.8
 --- !u!114 &1079075221033970494
@@ -162,7 +167,7 @@ MonoBehaviour:
   returnHomingAcceleration: 28
   minBounces: 0
   maxBounces: 1
-  parryWindowDuration: 0.2
+  parryWindowDuration: 0.16
   lockPlayerMovementDuringShield: 0
   shieldAlternateKey: 114
   visualPivot: {fileID: 7667768174599257747}

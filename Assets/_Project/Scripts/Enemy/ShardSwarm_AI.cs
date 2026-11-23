@@ -931,8 +931,9 @@ public class ShardSwarm_AI : MonoBehaviour
                     var enemy = c.GetComponentInParent<DummyHealth>();
                     var swarm = c.GetComponentInParent<ShardSwarmHealth>();
                     if (enemy == null && swarm == null) continue;
-                    if (enemy != null) enemy.TakeDamage(Mathf.Max(1, projectileDamage), isProjectile: true);
-                    else swarm.TakeDamage(Mathf.Max(1, projectileDamage));
+                    int reflectedDamage = (projectileDamage > 0) ? projectileDamage : 15;
+                    if (enemy != null) enemy.TakeDamage(reflectedDamage, isProjectile: true);
+                    else swarm.TakeDamage(reflectedDamage);
                     yield break;
                 }
 
@@ -942,11 +943,15 @@ public class ShardSwarm_AI : MonoBehaviour
                     var shield = BoomerangWeapon.ActiveShieldOn(c.GetComponentInParent<PlayerHealth>());
                     if (shield != null)
                     {
-                        if (!shield.IsInParryWindow) yield break;
+                        if (!shield.IsInParryWindow)
+                        {
+                            shield.NotifyExternalProjectileIntercept(next, isParry: false);
+                            yield break;
+                        }
                         reflected = true;
                         spikeLaunchDirections[i] = ((coreTransform != null ? coreTransform.position : transform.position) - next).normalized;
                         elapsed = 0f;
-                        shield.GetComponent<BoomerangShieldVFX>()?.TriggerParrySuccessVFX(next);
+                        shield.NotifyExternalProjectileIntercept(next, isParry: true);
                         break;
                     }
                     playerHitsInCurrentAttack++;

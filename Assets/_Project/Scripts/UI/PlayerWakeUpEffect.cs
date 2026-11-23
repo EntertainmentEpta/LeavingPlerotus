@@ -21,6 +21,30 @@ public class PlayerWakeUpEffect : MonoBehaviour
     public static bool IsWakingUp =>
         IsRunning || (PlayerHealth.shouldPlayWakeUpAnimation && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Base");
 
+    private GameObject activeCanvasObj;
+    private GameObject activeBlurVolObj;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        IsRunning = false;
+        CurrentEyeOpenProgress = 1f;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        // Garante que recarregar/reiniciar a cena nunca herde IsRunning = true de uma execução interrompida
+        IsRunning = false;
+    }
+
+    public static void ForceClear()
+    {
+        IsRunning = false;
+        PlayerHealth.shouldPlayWakeUpAnimation = false;
+    }
+
     public static void TriggerWakeUp(MonoBehaviour runner, Action onComplete, AudioClip optionalAudio = null)
     {
         IsRunning = true;
@@ -33,6 +57,8 @@ public class PlayerWakeUpEffect : MonoBehaviour
     private void OnDestroy()
     {
         IsRunning = false;
+        if (activeCanvasObj != null) Destroy(activeCanvasObj);
+        if (activeBlurVolObj != null) Destroy(activeBlurVolObj);
     }
 
     private IEnumerator AnimateWakeUp(Action onComplete, AudioClip optionalAudio)
@@ -50,6 +76,7 @@ public class PlayerWakeUpEffect : MonoBehaviour
             }
 
             GameObject volObj = new GameObject("WakeUp_BlurVolume");
+            activeBlurVolObj = volObj;
             blurVolume = volObj.AddComponent<Volume>();
             blurVolume.isGlobal = true;
             blurVolume.priority = 9999f;
@@ -76,6 +103,7 @@ public class PlayerWakeUpEffect : MonoBehaviour
 
         // 2. Criar Canvas de Overlay
         GameObject canvasObj = new GameObject("WakeUp_Canvas");
+        activeCanvasObj = canvasObj;
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 9999;

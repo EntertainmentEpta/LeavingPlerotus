@@ -198,10 +198,27 @@ public class DialogManager : MonoBehaviour
     {
         if (!isOpen) return;
         if (Time.frameCount == openedFrame) return;
-        if (GamePause.TopOwner != this) return;
 
-        // Se o jogador estiver na animação de acordar, bloqueia qualquer avanço/interação de diálogo
-        if (isWaitingForWakeUp || PlayerWakeUpEffect.IsWakingUp) return;
+        // Se o painel já está visível mas o flag estático de wake-up ficou preso após restart, limpa automaticamente
+        if (!isWaitingForWakeUp && PlayerWakeUpEffect.IsWakingUp)
+        {
+            if (dialogPanel != null && dialogPanel.activeInHierarchy && !PlayerWakeUpEffect.IsRunning)
+            {
+                PlayerWakeUpEffect.ForceClear();
+            }
+            else
+            {
+                return;
+            }
+        }
+        if (isWaitingForWakeUp) return;
+
+        // Garante que um modal fantasma/inativo de antes do restart não impeça o clique no diálogo
+        if (GamePause.TopOwner != this)
+        {
+            if (GamePause.TopOwner is PauseMenuController) return;
+            GamePause.Acquire(this);
+        }
 
         // VOLTAR — Seta Esquerda ou Backspace (tecla A removida para não conflitar com movimento)
         if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.Backspace))
@@ -343,6 +360,10 @@ public class DialogManager : MonoBehaviour
 
         isWaitingForWakeUp = false;
         wakeUpWaitRoutine = null;
+        if (PlayerWakeUpEffect.IsWakingUp)
+        {
+            PlayerWakeUpEffect.ForceClear();
+        }
 
         // Pausa dramática com a visão 100% nítida e os olhos abertos antes de surgir a caixa e começar a fala
         yield return new WaitForSecondsRealtime(0.4f);

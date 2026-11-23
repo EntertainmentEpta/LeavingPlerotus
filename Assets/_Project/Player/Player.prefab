@@ -1862,7 +1862,7 @@ MonoBehaviour:
   syncLayer2Pitch: 1
   maxDashes: 2
   dashCooldown: 0.9
-  perfectDodgeWindowDuration: 0.14
+  perfectDodgeWindowDuration: 0.1
   perfectDashVfxPrefab: {fileID: 2353600328335836179, guid: b724c02464636334eb4f6b1451651005, type: 3}
   perfectDashSound: {fileID: 8300000, guid: 01ffc8365afc9844cbb901e8b6670107, type: 3}
   perfectDashSoundVolume: 1
