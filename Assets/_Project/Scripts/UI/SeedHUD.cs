@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 using TMPro;
 
 /// <summary>
-/// Mostra a Seed ativa da run no canto inferior esquerdo (aparece no HUD, Pause e Fim de Run).
+/// Mostra a Seed ativa da run no canto superior esquerdo (e "RUN MODIFICADA" abaixo, se a run foi carimbada).
 /// Cria a si mesmo por código, igual ao FpsCounterHUD: não precisa estar em nenhuma cena.
 /// </summary>
 public class SeedHUD : MonoBehaviour
@@ -37,16 +37,16 @@ public class SeedHUD : MonoBehaviour
         textGo.transform.SetParent(transform, false);
 
         RectTransform rt = textGo.AddComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0f, 0f); // preso no canto inferior esquerdo
-        rt.anchorMax = new Vector2(0f, 0f);
-        rt.pivot = new Vector2(0f, 0f);
-        rt.anchoredPosition = new Vector2(55f, 295f); // logo acima do escudo do HUD
-        rt.sizeDelta = new Vector2(500f, 30f);
+        rt.anchorMin = new Vector2(0f, 1f); // preso no canto SUPERIOR esquerdo
+        rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = new Vector2(25f, -125f); // abaixo do timer e do FPS (nunca sobrepõe)
+        rt.sizeDelta = new Vector2(500f, 60f); // 2 linhas: SEED + RUN MODIFICADA
 
         seedText = textGo.AddComponent<TextMeshProUGUI>();
         seedText.fontSize = 18f;
         seedText.color = new Color(1f, 1f, 1f, 0.6f); // branco, 60% visível
-        seedText.alignment = TextAlignmentOptions.BottomLeft;
+        seedText.alignment = TextAlignmentOptions.TopLeft;
         seedText.raycastTarget = false; // não bloqueia cliques
         seedText.text = "";
     }
@@ -60,7 +60,14 @@ public class SeedHUD : MonoBehaviour
                      !scene.Contains("Loading") && !scene.Contains("Test");
 
         string seed = RunManager.instance != null ? RunManager.instance.ActiveSeedText : "";
-        string newText = (inRun && !string.IsNullOrEmpty(seed)) ? $"SEED: {seed}" : "";
+        bool modified = RunStatsManager.Instance != null && RunStatsManager.Instance.IsRunModified;
+
+        string newText = "";
+        if (inRun && !string.IsNullOrEmpty(seed))
+        {
+            newText = $"SEED: {seed}";
+            if (modified) newText += "\n<color=#FF6B4A>RUN MODIFICADA</color>";
+        }
 
         // Só troca o texto quando ele muda (evita trabalho à toa a cada quadro)
         if (seedText.text != newText) seedText.text = newText;
