@@ -46,6 +46,26 @@ public class RunStatsManager : MonoBehaviour
     public int totalEssenceSpent = 0;
     public string deathStage = "Base";
 
+
+    [Header("Integridade da Run (Anti-Cheat)")]
+    // true = cheat usado ou valor impossível nesta sessão de jogo → recordes desativados.
+    // NÃO zera ao começar outra run: só ao fechar o jogo (cheats como orbs/armas são permanentes).
+    public bool IsRunModified { get; private set; }
+
+    // O motivo da PRIMEIRA modificação (ex: "cheat: heal"), para mostrar e para o log.
+    public string ModifiedReason { get; private set; } = "";
+
+    /// <summary>
+    /// Carimba a run como modificada. Chamado pelos consoles de cheat e pelas validações de sanidade.
+    /// </summary>
+    public void MarkRunModified(string reason)
+    {
+        if (IsRunModified) return; // guarda só o primeiro motivo
+        IsRunModified = true;
+        ModifiedReason = reason;
+        Debug.LogWarning($"🚩 [INTEGRIDADE] Run marcada como MODIFICADA ({reason}). Recordes desativados até fechar o jogo.");
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInitialize()
     {
@@ -136,6 +156,14 @@ public class RunStatsManager : MonoBehaviour
         bool endlessActive = isEndlessMode || (RunManager.instance != null && RunManager.instance.isEndlessMode);
         if (!endlessActive) return false;
 
+
+        // Run modificada (cheat ou valor impossível) não grava recorde.
+        if (IsRunModified)
+        {
+            Debug.LogWarning($"🚩 [INTEGRIDADE] Recorde NÃO salvo: run modificada ({ModifiedReason}).");
+            return false;
+        }
+
         bool changed = false;
 
         if (levelReached > BestEndlessLevel)
@@ -167,6 +195,7 @@ public class RunStatsManager : MonoBehaviour
     {
         bool endlessActive = isEndlessMode || (RunManager.instance != null && RunManager.instance.isEndlessMode);
         if (!endlessActive) return false;
+        if (IsRunModified) return false; // run modificada nunca "bate recorde"
 
         if (HasBeatenBestLevelThisRun || HasBeatenBestTimeThisRun) return true;
         if (currentLevel > BestEndlessLevel && BestEndlessLevel > 0) return true;
