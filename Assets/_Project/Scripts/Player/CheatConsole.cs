@@ -683,6 +683,14 @@ public class CheatConsole : MonoBehaviour
     }
 
     // ─── PROCESSAMENTO DE COMANDOS DIGITADOS ─────────────────────────────────
+
+    // Comandos que não dão vantagem nenhuma: não carimbam a run como modificada.
+    private static bool IsHarmlessCommand(string command)
+    {
+        string c = command.ToLowerInvariant();
+        return c.StartsWith("seed") || c == "epta" || c == "aim" || c == "mira";
+    }
+
     public void CheckConsoleCommand(string typedText)
     {
         CheckConsoleCommand(typedText, closeConsoleAfter: true);
@@ -706,6 +714,7 @@ public class CheatConsole : MonoBehaviour
         }
 
         string command = textoReal.Replace("/", "").Trim();
+        bool commandRecognized = true; // vira false no "não reconhecido", lá no fim
         Debug.Log($"🔍 CHEAT: O script limpou o texto recebido e tentará bater esta palavra com a senha: '{command}'");
 
         // ── AJUDA / MANUAL SECRETO ──
@@ -1415,6 +1424,14 @@ public class CheatConsole : MonoBehaviour
         else
         {
             Debug.LogWarning($"💻 Console: Comando '{command}' não reconhecido.");
+            commandRecognized = false;
+        }
+
+
+        // ── INTEGRIDADE: cheat reconhecido (que não seja inofensivo) carimba a run como modificada ──
+        if (commandRecognized && !IsHarmlessCommand(command))
+        {
+            RunStatsManager.Instance?.MarkRunModified($"cheat: {command}");
         }
 
         // Depois de tentar o cheat, fecha o console pro jogo voltar ao normal (se solicitado e estiver ativo)
