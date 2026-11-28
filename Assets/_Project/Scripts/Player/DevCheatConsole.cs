@@ -40,7 +40,7 @@ public class DevCheatConsole : MonoBehaviour
 
     void Update()
     {
-#if UNITY_EDITOR
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         bool devCombo = (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
                         (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
 
@@ -51,6 +51,7 @@ public class DevCheatConsole : MonoBehaviour
 
         if (devCombo && Input.GetKeyDown(KeyCode.F8))
         {
+            RunStatsManager.Instance?.MarkRunModified("dev: atalho Ctrl+Shift+F8 (lore)");
             UnlockAllLoreAndScriptures();
         }
 #endif
@@ -385,11 +386,13 @@ public class DevCheatConsole : MonoBehaviour
 
     public void ToggleConsole()
     {
+        if (!CheatConsole.CheatsAllowed) return; // build final: não abre
         isOpen = !isOpen;
         if (panelGO != null) panelGO.SetActive(isOpen);
 
         if (isOpen)
         {
+            RunStatsManager.Instance?.MarkRunModified("dev: console de desenvolvedor aberto");
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
             if (inputField != null) inputField.ActivateInputField();
