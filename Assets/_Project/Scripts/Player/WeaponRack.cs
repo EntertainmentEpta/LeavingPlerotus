@@ -53,6 +53,8 @@ public class WeaponRack : MonoBehaviour
     public Transform slot3_PistolaAnchor;
     [Tooltip("Ponto onde o Bumerangue fica posicionado no suporte.")]
     public Transform slot4_BoomerangAnchor;
+    [Tooltip("Ponto onde o EXO-MORPH fica posicionado no suporte.")]
+    public Transform slot5_ExoMorphAnchor;
 
     [Header("Slots do Expositor")]
     public List<WeaponRackSlot> slots = new List<WeaponRackSlot>();
@@ -66,6 +68,8 @@ public class WeaponRack : MonoBehaviour
     public Vector3 pistolaRotationOffset = Vector3.zero;
     [Tooltip("Rotação extra para o Bumerangue ficar perfeito no suporte.")]
     public Vector3 boomerangRotationOffset = new Vector3(0f, 90f, 25f);
+    [Tooltip("Rotação extra para o EXO-MORPH ficar perfeito no suporte.")]
+    public Vector3 exoMorphRotationOffset = Vector3.zero;
 
     [Header("Comportamento Visual")]
     [Tooltip("Se marcado, as armas giram suavemente no expositor. Se desmarcado, ficam estáticas penduradas no rack.")]
@@ -211,6 +215,7 @@ public class WeaponRack : MonoBehaviour
         if (slot2_MachadoAnchor != null) slot2_MachadoAnchor.localRotation = Quaternion.identity;
         if (slot3_PistolaAnchor != null) slot3_PistolaAnchor.localRotation = Quaternion.identity;
         if (slot4_BoomerangAnchor != null) slot4_BoomerangAnchor.localRotation = Quaternion.identity;
+        if (slot5_ExoMorphAnchor != null) slot5_ExoMorphAnchor.localRotation = Quaternion.identity;
     }
 
     /// <summary>
@@ -338,6 +343,39 @@ public class WeaponRack : MonoBehaviour
                 slot4_BoomerangAnchor = go.transform;
             }
         }
+
+        // Slot 5: EXO-MORPH
+        if (slot5_ExoMorphAnchor == null || forceReset || slot5_ExoMorphAnchor.position.y < minY)
+        {
+            Transform existing = transform.Find("Slot_5_ExoMorph");
+            if (existing != null && (forceReset || existing.position.y < minY))
+            {
+                DestroyImmediate(existing.gameObject);
+                existing = null;
+            }
+
+            if (existing != null)
+            {
+                slot5_ExoMorphAnchor = existing;
+                slot5_ExoMorphAnchor.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                GameObject go = new GameObject("Slot_5_ExoMorph");
+                go.transform.SetParent(transform, true);
+                if (slot4_BoomerangAnchor != null && slot3_PistolaAnchor != null)
+                {
+                    Vector3 step = slot4_BoomerangAnchor.position - slot3_PistolaAnchor.position;
+                    go.transform.position = slot4_BoomerangAnchor.position + step;
+                }
+                else
+                {
+                    go.transform.position = rackBasePos + (rgt * 2.15f) + (Vector3.up * 1.15f) + (fwd * 0.22f);
+                }
+                go.transform.localRotation = Quaternion.identity;
+                slot5_ExoMorphAnchor = go.transform;
+            }
+        }
     }
 
     private void EnsureDefaultSlots()
@@ -408,6 +446,31 @@ public class WeaponRack : MonoBehaviour
             });
         }
 
+        // Garante que o Slot 4 (EXO-MORPH) exista mesmo em prefabs/cenas já salvos
+        bool hasExoMorphSlot = false;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (slots[i] != null && (slots[i].weaponType == WeaponType.ExoMorph || slots[i].weaponId == "exomorph"))
+            {
+                hasExoMorphSlot = true;
+                break;
+            }
+        }
+
+        if (!hasExoMorphSlot)
+        {
+            slots.Add(new WeaponRackSlot
+            {
+                weaponId = "exomorph",
+                displayName = "EXO-MORPH",
+                description = "Exoesqueleto dorsal com 4 braços articulados focados em estocadas frontais perfurantes.",
+                weaponType = WeaponType.ExoMorph,
+                unlockedByDefault = true,
+                requiredCraftId = "",
+                weaponPrefab = Resources.Load<GameObject>("ExoMorph")
+            });
+        }
+
         // Normaliza nomes, IDs e regras de desbloqueio mesmo em cenas já serializadas anteriormente
         for (int i = 0; i < slots.Count; i++)
         {
@@ -438,12 +501,19 @@ public class WeaponRack : MonoBehaviour
                 s.unlockedByDefault = false;
                 s.requiredCraftId = "eq_arma_boomerang";
             }
+            else if (s.weaponType == WeaponType.ExoMorph || s.weaponId == "exomorph")
+            {
+                s.displayName = "EXO-MORPH";
+                s.unlockedByDefault = true;
+                s.requiredCraftId = "";
+            }
         }
 
         if (slots.Count > 0) slots[0].displayPoint = slot1_AdagaAnchor;
         if (slots.Count > 1) slots[1].displayPoint = slot2_MachadoAnchor;
         if (slots.Count > 2) slots[2].displayPoint = slot3_PistolaAnchor;
         if (slots.Count > 3) slots[3].displayPoint = slot4_BoomerangAnchor;
+        if (slots.Count > 4) slots[4].displayPoint = slot5_ExoMorphAnchor;
     }
 
     private void BuildVisualsContainer()
@@ -494,6 +564,8 @@ public class WeaponRack : MonoBehaviour
                     slot.weaponPrefab = Resources.Load<GameObject>("gunfake");
                 else if (slot.weaponType == WeaponType.Boomerang)
                     slot.weaponPrefab = Resources.Load<GameObject>("Boomerang");
+                else if (slot.weaponType == WeaponType.ExoMorph)
+                    slot.weaponPrefab = Resources.Load<GameObject>("ExoMorph");
             }
 
             if (slot.weaponPrefab != null && slot.displayInstance == null)
@@ -726,6 +798,7 @@ public class WeaponRack : MonoBehaviour
             case 1: return machadoRotationOffset;
             case 2: return pistolaRotationOffset;
             case 3: return boomerangRotationOffset;
+            case 4: return exoMorphRotationOffset;
             default: return Vector3.zero;
         }
     }
@@ -1045,6 +1118,13 @@ public class WeaponRack : MonoBehaviour
             Gizmos.color = new Color(0.2f, 0.9f, 1f);
             Gizmos.DrawWireSphere(slot4_BoomerangAnchor.position, 0.20f);
             Gizmos.DrawRay(slot4_BoomerangAnchor.position, slot4_BoomerangAnchor.forward * 0.35f);
+        }
+
+        if (slot5_ExoMorphAnchor != null)
+        {
+            Gizmos.color = new Color(0.1f, 1f, 0.7f);
+            Gizmos.DrawWireSphere(slot5_ExoMorphAnchor.position, 0.20f);
+            Gizmos.DrawRay(slot5_ExoMorphAnchor.position, slot5_ExoMorphAnchor.forward * 0.35f);
         }
     }
 }

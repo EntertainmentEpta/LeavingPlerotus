@@ -4,27 +4,56 @@ using UnityEngine;
 
 /// <summary>
 /// Habilidade Ultimate do EXO-MORPH (Canhão de Convergência).
-/// Os 4 braços convergem à frente do jogador, carregam energia e disparam um feixe estreito e perfurante.
+/// Os 4 braços convergem à frente do jogador, carregam energia na ponta e disparam um feixe estreito e perfurante.
 /// </summary>
 public class Ultimate_ExoMorph : MonoBehaviour
 {
+    private const int BeamSegments = 20;
+
     [Header("Tempos da Sequência")]
+    [Tooltip("Tempo (em segundos) que os 4 braços levam para convergir e carregar a energia antes do disparo.")]
     public float convergeChargeDuration = 0.45f;
-    public float beamActiveDuration = 0.28f;
+
+    [Tooltip("Tempo (em segundos) que o feixe de energia permanece ativo atravessando o campo.")]
+    public float beamActiveDuration = 0.30f;
+
+    [Tooltip("Tempo (em segundos) para os braços retornarem à pose normal após o disparo.")]
     public float recoveryDuration = 0.22f;
 
     [Header("Combate e Feixe")]
+    [Tooltip("Dano base causado pelo feixe em cada inimigo atravessado.")]
     public int beamDamage = 210;
+
+    [Tooltip("Alcance máximo (metros) do feixe de energia em linha reta.")]
     public float beamRange = 14.0f;
+
+    [Tooltip("Largura (metros) da área de dano perfurante do feixe.")]
     public float beamWidth = 0.85f;
+
+    [Tooltip("Altura (metros) da área de detecção vertical do feixe.")]
     public float beamHeight = 1.6f;
+
+    [Tooltip("Força de empurrão (knockback) aplicada aos inimigos atingidos pelo feixe.")]
     public float beamKnockback = 6.5f;
 
     [Header("Visual do Feixe")]
-    public Color outerBeamColor = new Color(0.15f, 0.90f, 1.0f, 0.9f);
-    public Color coreBeamColor = new Color(1.0f, 1.0f, 1.0f, 1.0f);
-    public float outerBeamWidth = 0.48f;
-    public float coreBeamWidth = 0.18f;
+    [Tooltip("Cor da aura externa do feixe de energia.")]
+    public Color outerBeamColor = new Color(0.10f, 0.88f, 1.00f, 0.78f);
+
+    [Tooltip("Cor do núcleo central de alta intensidade do feixe.")]
+    public Color coreBeamColor = new Color(0.95f, 1.00f, 1.00f, 1.00f);
+
+    [Tooltip("Cor do arco espiralado de energia ao redor do feixe.")]
+    public Color spiralArcColor = new Color(0.35f, 0.65f, 1.00f, 0.90f);
+
+    [Tooltip("Largura visual da aura externa do feixe.")]
+    public float outerBeamWidth = 0.56f;
+
+    [Tooltip("Largura visual do núcleo central do feixe.")]
+    public float coreBeamWidth = 0.16f;
+
+    [Tooltip("Largura visual do arco espiralado ao redor do feixe.")]
+    public float spiralArcWidth = 0.06f;
 
     private bool isUltActive = false;
     private PlayerUltimate playerUltimate;
@@ -82,7 +111,7 @@ public class Ultimate_ExoMorph : MonoBehaviour
             exoWeapon.SetExternalControl(true);
         }
 
-        // Cria esfera de carregamento no ponto focal
+        // Fase 1: Convergência dos 4 braços com esfera de energia na ponta exata
         GameObject chargeOrb = CreateChargeOrb();
         float elapsed = 0f;
 
@@ -93,16 +122,14 @@ public class Ultimate_ExoMorph : MonoBehaviour
 
             if (exoWeapon != null)
             {
-                exoWeapon.SetArmsConvergencePose(Mathf.Lerp(0.1f, 0.95f, t), t);
+                exoWeapon.SetArmsConvergencePose(Mathf.Lerp(0.15f, 0.95f, t), t);
             }
 
             if (chargeOrb != null)
             {
-                Vector3 focusPos = exoWeapon != null
-                    ? exoWeapon.GetConvergenceWorldOrigin(1.15f)
-                    : transform.position + Vector3.up * 1.05f + transform.forward * 1.15f;
-                chargeOrb.transform.position = focusPos;
-                float scale = Mathf.Lerp(0.06f, 0.38f, t);
+                Vector3 tipPos = GetBeamOrigin(exoWeapon, transform.forward);
+                chargeOrb.transform.position = tipPos;
+                float scale = Mathf.Lerp(0.06f, 0.34f, t);
                 chargeOrb.transform.localScale = Vector3.one * scale;
             }
 
@@ -111,25 +138,36 @@ public class Ultimate_ExoMorph : MonoBehaviour
 
         if (chargeOrb != null) Destroy(chargeOrb);
 
-        // Calcula direção e origem do feixe
+        // Calcula direção frontal nivelada
         Vector3 forward = transform.forward;
         forward.y = 0f;
         if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
         forward.Normalize();
 
-        Vector3 beamOrigin = exoWeapon != null
-            ? exoWeapon.GetConvergenceWorldOrigin(1.1f)
-            : transform.position + Vector3.up * 1.05f + forward * 1.1f;
+        Vector3 beamOrigin = GetBeamOrigin(exoWeapon, forward);
 
-        // Dispara o feixe visual e aplica dano perfurante em linha reta
-        GameObject beamObj = SpawnConvergenceBeamVisual(beamOrigin, forward);
+        // Fase 2: Disparo do feixe em 3 camadas + dano perfurante em linha reta
+        GameObject beamRoot = CreateBeamVisualRoot(
+            out LineRenderer glowLine,
+            out LineRenderer coreLine,
+            out LineRenderer spiralLine);
+
         ApplyPiercingBeamDamage(beamOrigin, forward);
 
-        yield return new WaitForSeconds(beamActiveDuration);
+        float fireElapsed = 0f;
+        while (fireElapsed < beamActiveDuration)
+        {
+            fireElapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(fireElapsed / beamActiveDuration);
+            Vector3 currentOrigin = GetBeamOrigin(exoWeapon, forward);
 
-        if (beamObj != null) Destroy(beamObj);
+            UpdateBeamVisualFrame(glowLine, coreLine, spiralLine, currentOrigin, forward, progress);
+            yield return null;
+        }
 
-        // Retorna os braços à posição normal
+        if (beamRoot != null) Destroy(beamRoot);
+
+        // Fase 3: Retorna os braços à pose normal
         if (exoWeapon != null)
         {
             exoWeapon.SetExternalControl(false);
@@ -143,6 +181,19 @@ public class Ultimate_ExoMorph : MonoBehaviour
             playerUltimate.EndUltimateSequence();
         }
     }
+
+    private Vector3 GetBeamOrigin(ExoMorphWeapon exoWeapon, Vector3 forward)
+    {
+        if (exoWeapon != null)
+        {
+            return exoWeapon.GetConvergenceTipWorldPosition();
+        }
+        return transform.position + Vector3.up * 1.05f + forward.normalized * 1.8f;
+    }
+
+    // ========================================================================
+    // Dano Perfurante em Linha Reta
+    // ========================================================================
 
     private void ApplyPiercingBeamDamage(Vector3 origin, Vector3 forward)
     {
@@ -243,6 +294,10 @@ public class Ultimate_ExoMorph : MonoBehaviour
         }
     }
 
+    // ========================================================================
+    // Visual do Feixe em 3 Camadas
+    // ========================================================================
+
     private GameObject CreateChargeOrb()
     {
         GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -264,29 +319,26 @@ public class Ultimate_ExoMorph : MonoBehaviour
         return orb;
     }
 
-    private GameObject SpawnConvergenceBeamVisual(Vector3 origin, Vector3 forward)
+    private GameObject CreateBeamVisualRoot(
+        out LineRenderer glowLine,
+        out LineRenderer coreLine,
+        out LineRenderer spiralLine)
     {
         GameObject root = new GameObject("ExoMorph_ConvergenceBeam");
-        Vector3 endPos = origin + forward * beamRange;
-
-        CreateBeamLine(root.transform, "OuterBeam", origin, endPos, outerBeamWidth, outerBeamColor);
-        CreateBeamLine(root.transform, "CoreBeam", origin, endPos, coreBeamWidth, coreBeamColor);
-
+        glowLine   = CreateSegmentedLine(root.transform, "OuterGlowBeam", outerBeamColor);
+        coreLine   = CreateSegmentedLine(root.transform, "CoreBeam", coreBeamColor);
+        spiralLine = CreateSegmentedLine(root.transform, "SpiralArcBeam", spiralArcColor);
         return root;
     }
 
-    private void CreateBeamLine(Transform parent, string lineName, Vector3 start, Vector3 end, float width, Color color)
+    private LineRenderer CreateSegmentedLine(Transform parent, string lineName, Color color)
     {
         GameObject go = new GameObject(lineName);
         go.transform.SetParent(parent, false);
 
         LineRenderer lr = go.AddComponent<LineRenderer>();
-        lr.positionCount = 2;
+        lr.positionCount = BeamSegments;
         lr.useWorldSpace = true;
-        lr.SetPosition(0, start);
-        lr.SetPosition(1, end);
-        lr.startWidth = width;
-        lr.endWidth = width * 0.7f;
         lr.numCapVertices = 4;
 
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
@@ -296,5 +348,69 @@ public class Ultimate_ExoMorph : MonoBehaviour
         mat.SetColor("_BaseColor", color);
         mat.color = color;
         lr.sharedMaterial = mat;
+
+        return lr;
+    }
+
+    private void UpdateBeamVisualFrame(
+        LineRenderer glowLine,
+        LineRenderer coreLine,
+        LineRenderer spiralLine,
+        Vector3 origin,
+        Vector3 direction,
+        float progress01)
+    {
+        Vector3 endPoint = origin + direction * beamRange;
+        Vector3 right = Vector3.Cross(Vector3.up, direction).normalized;
+        Vector3 up = Vector3.up;
+        float t = Time.time;
+
+        // Afina suavemente no final da duração para dissolver o feixe
+        float fadeScale = progress01 > 0.7f ? Mathf.Lerp(1f, 0.1f, (progress01 - 0.7f) / 0.3f) : 1f;
+        float pulse = Mathf.Sin(t * 22f) * 0.12f;
+
+        for (int i = 0; i < BeamSegments; i++)
+        {
+            float u = i / (float)(BeamSegments - 1);
+            Vector3 p = Vector3.Lerp(origin, endPoint, u);
+            float endFade = Mathf.Sin(u * Mathf.PI);
+
+            if (glowLine != null)
+            {
+                glowLine.SetPosition(i, p);
+            }
+
+            if (coreLine != null)
+            {
+                float jitter = Mathf.Sin(u * 26f - t * 34f) * 0.025f * endFade;
+                coreLine.SetPosition(i, p + right * jitter);
+            }
+
+            if (spiralLine != null)
+            {
+                float spiralAngle = u * 18f - t * 24f;
+                float spiralRadius = (0.16f + 0.05f * Mathf.Sin(u * 10f - t * 14f)) * endFade * fadeScale;
+                Vector3 spiralOffset = (right * Mathf.Cos(spiralAngle) + up * Mathf.Sin(spiralAngle)) * spiralRadius;
+                spiralLine.SetPosition(i, p + spiralOffset);
+            }
+        }
+
+        if (glowLine != null)
+        {
+            glowLine.startWidth = (outerBeamWidth + pulse * 0.25f) * fadeScale;
+            glowLine.endWidth = (outerBeamWidth * 0.65f + pulse * 0.15f) * fadeScale;
+        }
+
+        if (coreLine != null)
+        {
+            coreLine.startWidth = (coreBeamWidth + pulse * 0.08f) * fadeScale;
+            coreLine.endWidth = (coreBeamWidth * 0.65f) * fadeScale;
+        }
+
+        if (spiralLine != null)
+        {
+            spiralLine.startWidth = spiralArcWidth * fadeScale;
+            spiralLine.endWidth = spiralArcWidth * 0.5f * fadeScale;
+        }
     }
 }

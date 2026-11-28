@@ -16819,6 +16819,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f958eb5ecb4e65d4db3ef5f2e977c231, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RunManager
+  activeSeedText: 
+  masterSeed: 0
   currentRoomNumber: 1
   dropInflationAlpha: 0.05
   spawnPointsBase: 10
@@ -16862,6 +16864,16 @@ MonoBehaviour:
     itemDropChanceBonus: 0
     extraItemDropChance: 0
     eliteTierChanceBonus: 0
+    enemyScaleMultiplier: 1
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1
+    enemyKnockbackResistanceBonus: 0
+    allDamageMultiplier: 1
+    enableDeathSporeExplosion: 0
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
   - type: 2
     displayName: Frenesi Abissal
     shortDescription: Inimigos +velozes no movimento e ataque
@@ -16882,6 +16894,16 @@ MonoBehaviour:
     itemDropChanceBonus: 0
     extraItemDropChance: 0
     eliteTierChanceBonus: 0
+    enemyScaleMultiplier: 1
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1
+    enemyKnockbackResistanceBonus: 0
+    allDamageMultiplier: 1
+    enableDeathSporeExplosion: 0
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
   - type: 3
     displayName: Sinfonia do Caos
     shortDescription: "Ondas ca\xF3ticas | Abates d\xE3o Adrenalina"
@@ -16902,6 +16924,16 @@ MonoBehaviour:
     itemDropChanceBonus: 0
     extraItemDropChance: 0
     eliteTierChanceBonus: 0
+    enemyScaleMultiplier: 1
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1
+    enemyKnockbackResistanceBonus: 0
+    allDamageMultiplier: 1
+    enableDeathSporeExplosion: 0
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
   - type: 4
     displayName: Fortuna do Abismo
     shortDescription: "+65% Ess\xEAncia, +25% Drop e loot extra"
@@ -16922,6 +16954,106 @@ MonoBehaviour:
     itemDropChanceBonus: 0.25
     extraItemDropChance: 0.35
     eliteTierChanceBonus: 0.15
+    enemyScaleMultiplier: 1
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1
+    enemyKnockbackResistanceBonus: 0
+    allDamageMultiplier: 1
+    enableDeathSporeExplosion: 0
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
+  - type: 5
+    displayName: Gigantismo Abissal
+    shortDescription: Inimigos 50% maiores e mais resistentes (+20% HP)
+    accentHexColor: '#7CE868'
+    eliteSpawnChanceBonus: 0
+    eliteRebirthBonus: 0
+    bonusMaxElitesPerRoom: 0
+    bonusEliteWeightEntries: 0
+    spawnBudgetMultiplier: 1
+    enemyMoveSpeedMultiplier: 1
+    enemyAttackSpeedMultiplier: 1
+    chaosKillAdrenalineChance: 0
+    chaosAdrenalineDuration: 4.5
+    chaosEliteAdrenalineDuration: 7
+    chaosEliteMoveBonus: 0.22
+    chaosEliteAttackSpeedBonus: 0.28
+    essenceDropMultiplier: 1
+    itemDropChanceBonus: 0
+    extraItemDropChance: 0
+    eliteTierChanceBonus: 0
+    enemyScaleMultiplier: 1.5
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1.2
+    enemyKnockbackResistanceBonus: 0.25
+    allDamageMultiplier: 1
+    enableDeathSporeExplosion: 0
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
+  - type: 6
+    displayName: Fissura Letal
+    shortDescription: Todos causam +50% de dano (Player e Inimigos)
+    accentHexColor: '#FF2E63'
+    eliteSpawnChanceBonus: 0
+    eliteRebirthBonus: 0
+    bonusMaxElitesPerRoom: 0
+    bonusEliteWeightEntries: 0
+    spawnBudgetMultiplier: 1
+    enemyMoveSpeedMultiplier: 1
+    enemyAttackSpeedMultiplier: 1
+    chaosKillAdrenalineChance: 0
+    chaosAdrenalineDuration: 4.5
+    chaosEliteAdrenalineDuration: 7
+    chaosEliteMoveBonus: 0.22
+    chaosEliteAttackSpeedBonus: 0.28
+    essenceDropMultiplier: 1
+    itemDropChanceBonus: 0
+    extraItemDropChance: 0
+    eliteTierChanceBonus: 0
+    enemyScaleMultiplier: 1
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1
+    enemyKnockbackResistanceBonus: 0
+    allDamageMultiplier: 1.5
+    enableDeathSporeExplosion: 0
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
+  - type: 7
+    displayName: "Esporos Inst\xE1veis"
+    shortDescription: "Inimigos explodem ap\xF3s morrer (dano em \xE1rea em todos)"
+    accentHexColor: '#FF7F32'
+    eliteSpawnChanceBonus: 0
+    eliteRebirthBonus: 0
+    bonusMaxElitesPerRoom: 0
+    bonusEliteWeightEntries: 0
+    spawnBudgetMultiplier: 1
+    enemyMoveSpeedMultiplier: 1
+    enemyAttackSpeedMultiplier: 1
+    chaosKillAdrenalineChance: 0
+    chaosAdrenalineDuration: 4.5
+    chaosEliteAdrenalineDuration: 7
+    chaosEliteMoveBonus: 0.22
+    chaosEliteAttackSpeedBonus: 0.28
+    essenceDropMultiplier: 1
+    itemDropChanceBonus: 0
+    extraItemDropChance: 0
+    eliteTierChanceBonus: 0
+    enemyScaleMultiplier: 1
+    enemyMaxScaleCap: 1.75
+    enemyHpBonusMultiplier: 1
+    enemyKnockbackResistanceBonus: 0
+    allDamageMultiplier: 1
+    enableDeathSporeExplosion: 1
+    sporeExplosionDelay: 0.8
+    sporeExplosionRadius: 3.5
+    sporeEnemyDamagePercent: 0.35
+    sporePlayerBaseDamage: 18
   endlessFloorCount: 0
   activeMutations: 
 --- !u!114 &1037998307
@@ -19326,6 +19458,10 @@ PrefabInstance:
     - target: {fileID: 7367479189144117087, guid: 9e5721d39f16106429f8a8c3ac74fab0, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7397392018068929594, guid: 9e5721d39f16106429f8a8c3ac74fab0, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -1.924
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects:
@@ -24575,6 +24711,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 327055834842353790, guid: f68c2fd3929c3d6428b3de7bc308e786, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 61.000122
+      objectReference: {fileID: 0}
     - target: {fileID: 3447642058545400171, guid: f68c2fd3929c3d6428b3de7bc308e786, type: 3}
       propertyPath: mainCameraObj
       value: 

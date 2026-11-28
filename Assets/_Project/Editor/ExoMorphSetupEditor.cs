@@ -9,6 +9,29 @@ public static class ExoMorphSetupEditor
 {
     private const string FolderPath = "Assets/_Project/Items_and_Crafting/ExoMorph";
     private const string PrefabPath = FolderPath + "/ExoMorph.prefab";
+    private const string RackResourcesFolder = "Assets/_Project/Props/WeaponRack/Resources";
+    private const string RackPrefabPath = RackResourcesFolder + "/ExoMorph.prefab";
+
+    [MenuItem("Tools/EXO-MORPH/Sincronizar Prefab para WeaponRack (Resources)")]
+    public static void SyncPrefabToWeaponRackResources()
+    {
+        if (!AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath))
+        {
+            Debug.LogError($"[ExoMorphSetupEditor] Prefab original não encontrado em '{PrefabPath}'.");
+            return;
+        }
+
+        EnsureFolder(RackResourcesFolder);
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(RackPrefabPath) != null)
+        {
+            AssetDatabase.DeleteAsset(RackPrefabPath);
+        }
+
+        AssetDatabase.CopyAsset(PrefabPath, RackPrefabPath);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Debug.Log($"[ExoMorphSetupEditor] Prefab copiado com sucesso para '{RackPrefabPath}'.");
+    }
 
     [MenuItem("Tools/EXO-MORPH/Criar Prefab e Colocar Amostra na Cena")]
     public static void CreatePrefabAndPlaceSampleInScene()
@@ -40,11 +63,11 @@ public static class ExoMorphSetupEditor
         Object.DestroyImmediate(core.GetComponent<Collider>());
         weapon.backpackCore = core.transform;
 
-        // 4 braços articulados
-        weapon.upperRightPivot = CreateArm(root.transform, "UpperRightArm", new Vector3(0.36f, 0.28f, 0.12f), frameMat, jointMat, tipMat);
-        weapon.upperLeftPivot  = CreateArm(root.transform, "UpperLeftArm",  new Vector3(-0.36f, 0.28f, 0.12f), frameMat, jointMat, tipMat);
-        weapon.lowerRightPivot = CreateArm(root.transform, "LowerRightArm", new Vector3(0.30f, -0.14f, 0.10f), frameMat, jointMat, tipMat);
-        weapon.lowerLeftPivot  = CreateArm(root.transform, "LowerLeftArm",  new Vector3(-0.30f, -0.14f, 0.10f), frameMat, jointMat, tipMat);
+        // 4 braços articulados (afastados lateralmente para não atravessar o tronco/quadril do jogador)
+        weapon.upperRightPivot = CreateArm(root.transform, "UpperRightArm", new Vector3(0.48f, 0.30f, 0.12f), frameMat, jointMat, tipMat);
+        weapon.upperLeftPivot  = CreateArm(root.transform, "UpperLeftArm",  new Vector3(-0.48f, 0.30f, 0.12f), frameMat, jointMat, tipMat);
+        weapon.lowerRightPivot = CreateArm(root.transform, "LowerRightArm", new Vector3(0.46f, -0.08f, 0.14f), frameMat, jointMat, tipMat);
+        weapon.lowerLeftPivot  = CreateArm(root.transform, "LowerLeftArm",  new Vector3(-0.46f, -0.08f, 0.14f), frameMat, jointMat, tipMat);
 
         GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);
