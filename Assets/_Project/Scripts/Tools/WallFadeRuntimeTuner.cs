@@ -79,7 +79,7 @@ public class WallFadeRuntimeTuner : MonoBehaviour
     private void Update()
     {
         // Tecla de atalho F9 para ligar/desligar painel em tela
-        if (Input.GetKeyDown(KeyCode.F9))
+        if (CheatConsole.CheatsAllowed && Input.GetKeyDown(KeyCode.F9))
         {
             showGui = !showGui;
         }
