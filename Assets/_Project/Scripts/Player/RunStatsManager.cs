@@ -37,6 +37,7 @@ public class RunStatsManager : MonoBehaviour
 
     private int runStartBestLevel = 0;
     private float runStartBestTime = 0f;
+    private float runStartRealtime = 0f; // relógio real no início da run (para validar o timer)
 
     [Header("Métricas Acumuladas")]
     public long totalDamageDealt = 0;
@@ -106,6 +107,7 @@ public class RunStatsManager : MonoBehaviour
     public void StartRunTracking(bool endless = false)
     {
         ResetStats();
+        runStartRealtime = Time.realtimeSinceStartup;
         LoadEndlessRecords();
         runStartBestLevel = BestEndlessLevel;
         runStartBestTime = BestEndlessTime;
@@ -138,8 +140,40 @@ public class RunStatsManager : MonoBehaviour
         Debug.Log($"♾️ [RUN STATS] Run promovida para Modo Endless no Nível {currentLevel} (tempo preservado: {FormatTime(survivalTimer)}).");
     }
 
+    /// <summary>
+    /// Confere valores impossíveis da run. Se achar algum, carimba a run como modificada.
+    /// </summary>
+    public void ValidateRunSanity()
+    {
+        // 1. Tempo: válido, não negativo e nunca maior que o tempo real que passou (+5 s de folga).
+        float realElapsed = Time.realtimeSinceStartup - runStartRealtime;
+        if (float.IsNaN(survivalTimer) || float.IsInfinity(survivalTimer) || survivalTimer < 0f)
+            MarkRunModified("sanidade: tempo inválido");
+        else if (survivalTimer > realElapsed + 5f)
+            MarkRunModified($"sanidade: tempo da run ({survivalTimer:F0}s) maior que o tempo real ({realElapsed:F0}s)");
+
+        // 2. Contadores da run: nunca negativos.
+        if (totalEssenceCollected < 0 || totalEssenceSpent < 0 || totalDamageDealt < 0 || totalDamageTaken < 0 || totalMobsKilled < 0)
+            MarkRunModified("sanidade: contador da run negativo");
+
+        // 3. Essência atual do jogador: nunca negativa.
+        PlayerEssence essence = FindFirstObjectByType<PlayerEssence>();
+        if (essence != null && essence.currentEssence < 0)
+            MarkRunModified("sanidade: essência negativa");
+
+        // 4. Atributos: vida máxima e multiplicador de dano válidos.
+        PlayerHealth health = FindFirstObjectByType<PlayerHealth>();
+        if (health != null && health.maxHealth <= 0)
+            MarkRunModified("sanidade: vida máxima inválida");
+
+        PlayerAttributesOffensive off = PlayerAttributesOffensive.Instance;
+        if (off != null && (float.IsNaN(off.baseDamageMultiplier) || off.baseDamageMultiplier <= 0f))
+            MarkRunModified("sanidade: multiplicador de dano inválido");
+    }
+
     public void StopRunTracking()
     {
+        ValidateRunSanity();
         if (isEndlessMode && RunManager.instance != null)
         {
             CommitEndlessRecord(RunManager.instance.currentLevel);
@@ -155,6 +189,7 @@ public class RunStatsManager : MonoBehaviour
     {
         bool endlessActive = isEndlessMode || (RunManager.instance != null && RunManager.instance.isEndlessMode);
         if (!endlessActive) return false;
+        ValidateRunSanity();
 
 
         // Run modificada (cheat ou valor impossível) não grava recorde.
@@ -260,10 +295,13 @@ public class RunStatsManager : MonoBehaviour
 
     public string FormatTime(float timeInSeconds)
     {
+        // Proteção: valor inválido ou absurdo (ex: memória editada) não pode travar o jogo.
+        if (float.IsNaN(timeInSeconds) || float.IsInfinity(timeInSeconds) || timeInSeconds < 0f) timeInSeconds = 0f;
+        timeInSeconds = Mathf.Min(timeInSeconds, 359999f); // teto de exibição: 99:59:59
         TimeSpan t = TimeSpan.FromSeconds(timeInSeconds);
-        if (t.Hours > 0)
+        if (t.TotalHours >= 1)
         {
-            return string.Format("{0:D2}:{1:D2}:{2:D2}", t.Hours, t.Minutes, t.Seconds);
+            return string.Format("{0:D2}:{1:D2}:{2:D2}", (int)t.TotalHours, t.Minutes, t.Seconds);
         }
         return string.Format("{0:D2}:{1:D2}", t.Minutes, t.Seconds);
     }
