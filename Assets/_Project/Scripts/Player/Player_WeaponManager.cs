@@ -66,7 +66,7 @@ public class Player_WeaponManager : MonoBehaviour
                     isWeaponDrawn = currentWeapon.activeSelf;
                     if (attackScript != null)
                     {
-                        bool isMelee = offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang;
+                        bool isMelee = offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang && offset.weaponType != WeaponType.ExoMorph;
                         attackScript.hasWeapon = isWeaponDrawn && isMelee;
                     }
                     if (offset.weaponAnimatorOverride != null)
@@ -99,7 +99,7 @@ public class Player_WeaponManager : MonoBehaviour
                     WeaponOffset offset = currentWeapon.GetComponent<WeaponOffset>();
                     if (attackScript != null)
                     {
-                        bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang);
+                        bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang && offset.weaponType != WeaponType.ExoMorph);
                         attackScript.hasWeapon = isMelee;
                     }
                     if (playerAnimator != null && activeWeaponController != null)
@@ -241,7 +241,7 @@ public class Player_WeaponManager : MonoBehaviour
         if (attackScript != null)
         {
             WeaponOffset offset = currentWeapon != null ? currentWeapon.GetComponent<WeaponOffset>() : null;
-            bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang);
+            bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang && offset.weaponType != WeaponType.ExoMorph);
             attackScript.hasWeapon = isMelee;
         }
 
@@ -335,6 +335,10 @@ public class Player_WeaponManager : MonoBehaviour
                 offsetData.weaponType = WeaponType.Boomerang;
                 offsetData.weaponAnimatorOverride = Resources.Load<RuntimeAnimatorController>("BoomerangAnimation")
                     ?? Resources.Load<RuntimeAnimatorController>("Animations/Weapons/BoomerangAnimation");
+            }
+            else if (lowerName.Contains("exomorph") || lowerName.Contains("exo-morph"))
+            {
+                offsetData.weaponType = WeaponType.ExoMorph;
             }
             else
             {
@@ -466,9 +470,9 @@ public class Player_WeaponManager : MonoBehaviour
                 attackScript.EquipAxeWeapon(weaponCollider);
                 attackScript.hasWeapon = true;
             }
-            else if (offsetData.weaponType == WeaponType.Gun || offsetData.weaponType == WeaponType.Boomerang)
+            else if (offsetData.weaponType == WeaponType.Gun || offsetData.weaponType == WeaponType.Boomerang || offsetData.weaponType == WeaponType.ExoMorph)
             {
-                attackScript.hasWeapon = false; // Ataque gerenciado pelo GunAttack ou BoomerangWeapon
+                attackScript.hasWeapon = false; // Ataque gerenciado pelo GunAttack, BoomerangWeapon ou ExoMorphWeapon
             }
         }
 
@@ -476,6 +480,12 @@ public class Player_WeaponManager : MonoBehaviour
         if (boomerangComp != null)
         {
             boomerangComp.EquipInHandImmediate();
+        }
+
+        ExoMorphWeapon exoMorphComp = weapon.GetComponent<ExoMorphWeapon>();
+        if (exoMorphComp != null)
+        {
+            exoMorphComp.EquipOnPlayer();
         }
     }
 

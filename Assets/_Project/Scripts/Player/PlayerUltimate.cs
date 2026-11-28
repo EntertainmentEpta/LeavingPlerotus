@@ -89,6 +89,9 @@ public class PlayerUltimate : MonoBehaviour
         Ultimate_Axe axeUlt = GetComponent<Ultimate_Axe>() ?? GetComponentInChildren<Ultimate_Axe>();
         if (axeUlt == null) gameObject.AddComponent<Ultimate_Axe>();
 
+        Ultimate_ExoMorph exoUlt = GetComponent<Ultimate_ExoMorph>() ?? GetComponentInChildren<Ultimate_ExoMorph>();
+        if (exoUlt == null) gameObject.AddComponent<Ultimate_ExoMorph>();
+
         UltimateUI ui = GetComponent<UltimateUI>() ?? GetComponentInChildren<UltimateUI>();
         if (ui == null) gameObject.AddComponent<UltimateUI>();
     }
@@ -377,6 +380,16 @@ public class PlayerUltimate : MonoBehaviour
                 daggerUlt.ExecuteUltimate();
             }
             else Debug.LogError("[PlayerUltimate] Componente Ultimate_Dagger NAO ENCONTRADO!");
+        }
+        else if (activeType == WeaponType.ExoMorph)
+        {
+            Ultimate_ExoMorph exoUlt = GetComponent<Ultimate_ExoMorph>() ?? GetComponentInChildren<Ultimate_ExoMorph>() ?? GetComponentInParent<Ultimate_ExoMorph>();
+            if (exoUlt != null)
+            {
+                Debug.Log("[PlayerUltimate] EXO-MORPH equipado! Chamando Ultimate_ExoMorph...");
+                exoUlt.ExecuteUltimate();
+            }
+            else Debug.LogError("[PlayerUltimate] Componente Ultimate_ExoMorph NAO ENCONTRADO!");
         }
     }
 

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public enum WeaponType { Dagger, Sword, Axe, Gun, Boomerang }
+public enum WeaponType { Dagger, Sword, Axe, Gun, Boomerang, ExoMorph }
 
 public class WeaponOffset : MonoBehaviour
 {
