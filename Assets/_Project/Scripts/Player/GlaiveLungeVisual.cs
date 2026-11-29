@@ -66,8 +66,10 @@ internal sealed class GlaiveLungeVisual
     private void AimDagger()
     {
         if (!dagger || !hand) return;
-        dagger.transform.position = hand.position;
-        dagger.transform.rotation = Quaternion.FromToRotation(player.rotation * bladeAxis, player.forward) * player.rotation;
+        // Reverse grip: the edge emerges on the outside of the fist, above the forearm.
+        Vector3 direction = player.right + Vector3.up * 0.66f + player.forward * 0.46f;
+        dagger.transform.position = hand.position + player.forward * 0.045f + player.right * 0.035f;
+        dagger.transform.rotation = Quaternion.FromToRotation(player.rotation * bladeAxis, direction) * player.rotation;
     }
 
     public void Begin()
@@ -104,14 +106,15 @@ internal sealed class GlaiveLungeVisual
 
     public void Draw()
     {
+        var f = player.forward;
+        var r = player.right;
+        var u = Vector3.up;
+        if (lunging) AimBone("Hips", "Spine", u * 0.68f + f);
+        // Elbow outside, forearm across the chest, fist in front of the breastplate.
+        AimBone("RightArm", "RightForeArm", r * 0.65f + f * 0.85f - u * 0.50f);
+        AimBone("RightForeArm", "RightHand", -r * 0.9f + f * 0.7f + u * 0.65f);
         if (lunging)
         {
-            var f = player.forward;
-            var r = player.right;
-            var u = Vector3.up;
-            AimBone("Hips", "Spine", u * 0.68f + f);
-            AimBone("RightArm", "RightForeArm", f + r * 0.18f);
-            AimBone("RightForeArm", "RightHand", f + u * 0.25f);
             AimBone("LeftArm", "LeftForeArm", -f - r * 0.35f);
             AimBone("LeftForeArm", "LeftHand", -f + u * 0.35f);
             AimBone("RightUpLeg", "RightLeg", f * 0.5f - u);

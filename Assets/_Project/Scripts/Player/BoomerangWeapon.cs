@@ -876,6 +876,16 @@ public class BoomerangWeapon : MonoBehaviour
         if (currentState == BoomerangState.Charging)
         {
             SnapToHandPose();
+            if (isWindupThrowPending && rightHandAnchor && visualPivot && weaponManager)
+            {
+                // Keep the entire spin in a plane tangent to the outside of the torso.
+                Transform body = weaponManager.transform;
+                Vector3 normal = (body.right + body.forward * 0.6f + Vector3.up * 0.12f).normalized;
+                Vector3 chest = body.position + Vector3.up * 1.18f;
+                float clearance = Vector3.Dot(rightHandAnchor.position - chest, normal);
+                transform.position = rightHandAnchor.position + normal * Mathf.Max(0f, 0.45f - clearance);
+                transform.rotation = Quaternion.LookRotation(normal, Vector3.up);
+            }
         }
         else if (currentState == BoomerangState.Stowed)
         {
@@ -905,7 +915,7 @@ public class BoomerangWeapon : MonoBehaviour
 
         transform.SetParent(null, true);
         transform.position = worldPos;
-        transform.rotation = Quaternion.LookRotation(flyDir.normalized, Vector3.up) * Quaternion.Euler(-90f, 0f, 0f);
+        transform.rotation = OutboundRotation(flyDir);
         transform.localScale = equippedWorldScale;
     }
 
@@ -1483,7 +1493,7 @@ public class BoomerangWeapon : MonoBehaviour
         }
 
         transform.position = throwOriginPos + aimDir * safeLaunchOffset;
-        transform.rotation = Quaternion.LookRotation(aimDir, Vector3.up) * Quaternion.Euler(-90f, 0f, 0f);
+        if (visualPivot) visualPivot.localRotation = Quaternion.identity;
 
         travelledDistance = safeLaunchOffset;
         flightVelocity = aimDir * launchSpeed;
@@ -1594,6 +1604,13 @@ public class BoomerangWeapon : MonoBehaviour
         }
     }
 
+    private Quaternion OutboundRotation(Vector3 direction)
+    {
+        // The detached upper blade points along the model's positive Y axis.
+        float pitch = isUltimateEnergizedThrow ? 90f : -90f;
+        return Quaternion.LookRotation(direction, Vector3.up) * Quaternion.Euler(pitch, 0f, 0f);
+    }
+
     protected virtual void OnThrowPhysicsUpdate(float dt)
     {
         if (chainTarget != null && chainTarget.enabled && chainTarget.gameObject.activeInHierarchy)
@@ -1661,7 +1678,7 @@ public class BoomerangWeapon : MonoBehaviour
             flyDir.y = 0f;
             if (flyDir.sqrMagnitude > 0.001f)
             {
-                transform.rotation = Quaternion.LookRotation(flyDir.normalized, Vector3.up) * Quaternion.Euler(-90f, 0f, 0f);
+                transform.rotation = OutboundRotation(flyDir);
             }
         }
 
