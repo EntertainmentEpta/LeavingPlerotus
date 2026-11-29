@@ -250,13 +250,19 @@ public class BoomerangWeapon : MonoBehaviour
     private bool IsShieldParalysisActive => enableShieldMeleeParalysis || (tier4EffectManager != null && tier4EffectManager.HasEffect(Tier4EffectType.Boomerang_ShieldParalysis));
     private readonly HashSet<int> hitTargetsThisPhase = new HashSet<int>();
     private readonly Dictionary<int, float> hitCooldowns = new Dictionary<int, float>();
+    private bool isUltimateEnergizedThrow;
+    private Action<Vector3> onUltimateThrowArrived;
+    private Action onUltimateThrowCancelled;
 
     // Propriedades públicas da Máquina de Estados / Física
     public float ChargeNormalized => Mathf.Clamp01(currentCharge01);
     public bool IsInParryWindow => currentState == BoomerangState.SpinningShield && stateElapsedTime <= parryWindowDuration;
+    public bool IsInAir => currentState == BoomerangState.Throw || currentState == BoomerangState.Returning;
+    public bool IsUltimateEnergizedThrowActive => isUltimateEnergizedThrow;
     public int BouncesRemaining { get => bouncesRemaining; set => bouncesRemaining = value; }
     public Vector3 FlightVelocity { get => flightVelocity; set => flightVelocity = value; }
     public float StateElapsedTime => stateElapsedTime;
+    public Vector3 GetCurrentBladeWorldPosition() => transform.position;
 
     private static readonly int AnimTriggerAttack = Animator.StringToHash("Attack");
     private static readonly int AnimTriggerShoot = Animator.StringToHash("Shoot");
@@ -439,6 +445,14 @@ public class BoomerangWeapon : MonoBehaviour
 
     private void OnDisable()
     {
+        if (isUltimateEnergizedThrow)
+        {
+            Action cancelCb = onUltimateThrowCancelled;
+            isUltimateEnergizedThrow = false;
+            onUltimateThrowArrived = null;
+            onUltimateThrowCancelled = null;
+            cancelCb?.Invoke();
+        }
         hasBlendedOutOfThrowAnim = false;
         StopLoopSfx();
         if (playerMovement != null)
@@ -990,6 +1004,9 @@ public class BoomerangWeapon : MonoBehaviour
 
     private void HandleBuiltInInputs(float dt)
     {
+        if (isUltimateEnergizedThrow)
+            return;
+
         if (AimSettings.IsGameplayUIOpen())
         {
             if (isWindupThrowPending && !isReleaseRequested)
@@ -1451,6 +1468,163 @@ public class BoomerangWeapon : MonoBehaviour
         SpawnMultishotSpectralClones(throwOriginPos + aimDir * launchOffset, aimDir, launchSpeed, targetFlightDistance, atkMult);
     }
 
+    /// <summary>
+    /// Executa um arremesso energizado pela Ultimate "Salto Dimensional" (Fluxo B).
+    /// Lança a Glaive na direção da mira e dispara o callback assim que atingir o alcance máximo
+    /// ou colidir com um obstáculo/parede sólida.
+    /// </summary>
+    public void LaunchUltimateEnergizedThrow(Action<Vector3> onArrivalCallback, Action onCancelledCallback = null, float speedMultiplier = 1.3f)
+    {
+        TryBindPlayerReferences();
+
+        if (!gameObject.activeSelf)
+            gameObject.SetActive(true);
+
+        if (weaponManager != null)
+            weaponManager.isWeaponDrawn = true;
+
+        isDrawnInHand = true;
+        isWindupThrowPending = false;
+        hasCommittedDraw = false;
+        isReleaseRequested = false;
+        isQuickTapRelease = false;
+        animEventReleaseSignaled = false;
+        passedEventWhileHolding = false;
+        hasBlendedOutOfThrowAnim = false;
+        ClearThrowMovementLock();
+        StopLoopSfx();
+
+        chargeSpinAngle = 0f;
+        currentChargeTime = maxChargeTime;
+        currentCharge01 = 1f;
+        isPerfectChargeThrow = false;
+
+        PlayOneShotSfx(sfxJogando, 1.0f, 1.12f);
+
+        Vector3 aimDir = GetMouseAimDirection();
+        aimDir.y = 0f;
+        if (aimDir.sqrMagnitude < 0.001f)
+            aimDir = weaponManager != null ? weaponManager.transform.forward : transform.forward;
+        aimDir.Normalize();
+        RotatePlayerTowardsDirection(aimDir);
+
+        float atkMult = GetAttackSpeedMultiplier();
+        float safeSpeedMult = Mathf.Max(0.5f, speedMultiplier);
+        float launchSpeed = maxThrowSpeed * safeSpeedMult * Mathf.Lerp(1f, atkMult, 0.4f);
+        targetFlightDistance = GetEffectiveThrowDistance(1f);
+
+        // Durante o arremesso energizado da Ultimate, não quica em paredes: para e teleporta ao contato ou alcance máximo
+        bouncesRemaining = 0;
+        piercingRemaining = 999;
+
+        Transform originTr = weaponManager != null ? weaponManager.transform : transform;
+        throwOriginPos = originTr.position + Vector3.up * 1.1f;
+        const float launchOffset = 0.65f;
+        float safeLaunchOffset = launchOffset;
+
+        // Evita spawnar a lâmina dentro/atrás de uma parede imediatamente à frente do jogador
+        RaycastHit[] spawnHits = Physics.SphereCastAll(throwOriginPos, 0.24f, aimDir, launchOffset, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(spawnHits, (a, b) => a.distance.CompareTo(b.distance));
+        for (int i = 0; i < spawnHits.Length; i++)
+        {
+            Collider col = spawnHits[i].collider;
+            if (col == null || col.transform.IsChildOf(transform) || IsPlayerCollider(col)) continue;
+            if (col.GetComponentInParent<DummyHealth>() != null || col.GetComponentInParent<ShardSwarmHealth>() != null || col.CompareTag("Enemy")) continue;
+            if (spawnHits[i].normal.y > 0.65f) continue;
+
+            safeLaunchOffset = Mathf.Max(0.1f, spawnHits[i].distance - 0.05f);
+            break;
+        }
+
+        transform.position = throwOriginPos + aimDir * safeLaunchOffset;
+        transform.rotation = Quaternion.LookRotation(aimDir, Vector3.up) * Quaternion.Euler(-90f, 0f, 0f);
+
+        travelledDistance = safeLaunchOffset;
+        flightVelocity = aimDir * launchSpeed;
+
+        isUltimateEnergizedThrow = true;
+        onUltimateThrowArrived = onArrivalCallback;
+        onUltimateThrowCancelled = onCancelledCallback;
+
+        SetState(BoomerangState.Throw);
+    }
+
+    /// <summary>
+    /// Cancela o rastreamento de arremesso energizado da Ultimate sem disparar callbacks adicionais.
+    /// </summary>
+    public void CancelUltimateEnergizedThrow()
+    {
+        isUltimateEnergizedThrow = false;
+        onUltimateThrowArrived = null;
+        onUltimateThrowCancelled = null;
+    }
+
+    /// <summary>
+    /// Retorna a Glaive instantaneamente para a mão do jogador, resetando o estado de arma arremessada.
+    /// Usado ao concluir o teleporte do Salto Dimensional para que o jogador não fique desarmado.
+    /// </summary>
+    public void RecoverToHandImmediate()
+    {
+        TryBindPlayerReferences();
+
+        isUltimateEnergizedThrow = false;
+        onUltimateThrowArrived = null;
+        onUltimateThrowCancelled = null;
+
+        isWindupThrowPending = false;
+        hasCommittedDraw = false;
+        drawCommitTime = 0f;
+        isReleaseRequested = false;
+        isQuickTapRelease = false;
+        animEventReleaseSignaled = false;
+        passedEventWhileHolding = false;
+        releaseWaitElapsed = 0f;
+        hasBlendedOutOfThrowAnim = false;
+
+        currentChargeTime = 0f;
+        currentCharge01 = 0f;
+        chargeSpinAngle = 0f;
+        isPerfectChargeThrow = false;
+        flightVelocity = Vector3.zero;
+        travelledDistance = 0f;
+        bouncesRemaining = 0;
+        piercingRemaining = 0;
+        hitTargetsThisPhase.Clear();
+        hitCooldowns.Clear();
+
+        ClearThrowMovementLock();
+        StopLoopSfx();
+
+        if (airSpinVFX != null)
+        {
+            airSpinVFX.SetAirSpinActive(false);
+            airSpinVFX.ResetChargeVisual();
+        }
+        if (echoVFX != null)
+            echoVFX.SetEchoEmission(false, false);
+        if (electricCrystalVFX != null)
+            electricCrystalVFX.SnapCoupledImmediate();
+        if (shieldVFX != null)
+            shieldVFX.SetShieldActive(false);
+
+        if (weaponManager != null)
+            weaponManager.isWeaponDrawn = true;
+
+        isDrawnInHand = true;
+        SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
+        SetState(BoomerangState.Charging);
+        AttachToHandImmediate();
+    }
+
+    private void CompleteUltimateEnergizedThrow(Vector3 arrivalWorldPos)
+    {
+        Action<Vector3> arrivalCb = onUltimateThrowArrived;
+        isUltimateEnergizedThrow = false;
+        onUltimateThrowArrived = null;
+        onUltimateThrowCancelled = null;
+        arrivalCb?.Invoke(arrivalWorldPos);
+    }
+
     private void SpawnMultishotSpectralClones(Vector3 spawnPos, Vector3 aimDir, float speed, float range, float atkMult)
     {
         if (echoVFX == null || offensiveStats == null || offensiveStats.multiShotChance <= 0f) return;
@@ -1500,6 +1674,29 @@ public class BoomerangWeapon : MonoBehaviour
         {
             if (!hit.collider.transform.IsChildOf(transform) && !IsPlayerCollider(hit.collider) && Vector3.Dot(hit.normal, dir) < -0.001f)
             {
+                if (isUltimateEnergizedThrow)
+                {
+                    bool isEnemyHit = hit.collider.GetComponentInParent<DummyHealth>() != null
+                                      || hit.collider.GetComponentInParent<ShardSwarmHealth>() != null
+                                      || hit.collider.CompareTag("Enemy");
+                    if (isEnemyHit)
+                    {
+                        // Arremesso energizado atravessa inimigos até o alcance máximo ou obstáculo/parede
+                        continue;
+                    }
+
+                    // Ignora piso plano ou rampas suaves para não interromper prematuramente
+                    if (hit.normal.y > 0.65f)
+                        continue;
+
+                    if (hit.distance > 0.001f)
+                    {
+                        transform.position += dir * Mathf.Max(0f, hit.distance - 0.05f);
+                    }
+                    CompleteUltimateEnergizedThrow(transform.position);
+                    return;
+                }
+
                 DummyHealth enemy = hit.collider.GetComponentInParent<DummyHealth>();
                 if (enemy != null)
                 {
@@ -1556,8 +1753,11 @@ public class BoomerangWeapon : MonoBehaviour
             }
         }
 
-        // Verifica inimigos na área das pontas de cristal desacopladas
-        CheckSpinningDiscEnemies(hitRadius);
+        // Verifica inimigos na área das pontas de cristal desacopladas (pula durante arremesso energizado da Ultimate)
+        if (!isUltimateEnergizedThrow)
+        {
+            CheckSpinningDiscEnemies(hitRadius);
+        }
 
         transform.position += dir * clampedStepDist;
         travelledDistance += clampedStepDist;
@@ -1574,6 +1774,11 @@ public class BoomerangWeapon : MonoBehaviour
 
         if (travelledDistance >= targetFlightDistance - 0.01f)
         {
+            if (isUltimateEnergizedThrow)
+            {
+                CompleteUltimateEnergizedThrow(transform.position);
+                return;
+            }
             SetState(BoomerangState.Returning);
         }
     }
