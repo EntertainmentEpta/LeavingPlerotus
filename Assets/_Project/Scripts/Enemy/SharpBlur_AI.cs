@@ -1101,7 +1101,7 @@ public class SharpBlur : MonoBehaviour
             PlayerHealth ph = col.GetComponent<PlayerHealth>() ?? col.GetComponentInParent<PlayerHealth>();
             if (ph != null)
             {
-                ph.TakeDamage(damage, gameObject);
+                ph.TakeMeleeDamage(damage, gameObject);
                 return;
             }
         }
@@ -1231,7 +1231,7 @@ public class SharpBlur : MonoBehaviour
 
         hitDealtThisDash = true;
         PlayMeleeAttackSound();
-        ph.TakeDamage(ScaleDamageForElite(dashDamage), gameObject);
+        ph.TakeMeleeDamage(ScaleDamageForElite(dashDamage), gameObject);
         return true;
     }
 

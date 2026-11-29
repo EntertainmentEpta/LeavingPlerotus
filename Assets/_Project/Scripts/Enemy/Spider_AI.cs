@@ -385,7 +385,7 @@ public class Spider_AI : MonoBehaviour
                         if (playerHealth != null)
                         {
                             int dmg = IsElite ? Mathf.RoundToInt(leapDamage * 1.15f) : leapDamage;
-                            playerHealth.TakeDamage(dmg, gameObject);
+                            playerHealth.TakeMeleeDamage(dmg, gameObject);
                             hasHitThisLeap = true;
                             anyHit = true;
                             break;

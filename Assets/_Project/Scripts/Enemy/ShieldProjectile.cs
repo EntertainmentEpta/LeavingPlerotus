@@ -39,7 +39,7 @@ public abstract class ShieldProjectile : MonoBehaviour
         if (weapon != null && weapon.CurrentState == BoomerangState.SpinningShield)
         {
             weapon.InterceptProjectile(this);
-            return true;
+            return IsFriendly || !gameObject.activeInHierarchy;
         }
         var player = other.GetComponentInParent<PlayerHealth>();
         if (player != null)
