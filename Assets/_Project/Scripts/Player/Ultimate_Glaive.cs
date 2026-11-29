@@ -19,6 +19,7 @@ using UnityEngine.AI;
 /// - Ao chegar, recupera instantaneamente a Glaive para a mão do jogador e aplica dano + stun
 ///   uma única vez a cada inimigo ao longo do trajeto.
 /// </summary>
+[DefaultExecutionOrder(180)]
 public class Ultimate_Glaive : MonoBehaviour
 {
     [Header("Salto Dimensional — Combate e Rastro")]
@@ -52,20 +53,11 @@ public class Ultimate_Glaive : MonoBehaviour
     [Tooltip("Prefab opcional de VFX instanciado na posição de origem (saída do jogador).")]
     [SerializeField] private GameObject originVfxPrefab;
 
-    [Tooltip("Prefab opcional de VFX de rastro/feixe entre origem e destino. Se possuir LineRenderer, os pontos são alinhados automaticamente.")]
-    [SerializeField] private GameObject trailBeamVfxPrefab;
-
     [Tooltip("Prefab opcional de VFX instanciado na posição de chegada (impacto do teleporte).")]
     [SerializeField] private GameObject arrivalVfxPrefab;
 
     [Tooltip("Tempo (segundos) antes de destruir instâncias temporárias dos prefabs de VFX.")]
     [SerializeField, Min(0.2f)] private float vfxLifetime = 2.0f;
-
-    [Tooltip("Se verdadeiro e trailBeamVfxPrefab não estiver atribuído, cria um feixe procedural temporário com LineRenderer.")]
-    [SerializeField] private bool useProceduralTrailFallback = true;
-
-    [Tooltip("Cor do feixe procedural usado quando trailBeamVfxPrefab estiver vazio.")]
-    [SerializeField] private Color proceduralTrailColor = new Color(0.20f, 0.90f, 1.0f, 0.95f);
 
     [Header("Feedback Sonoro (Áudio Opcional)")]
     [Tooltip("AudioClip opcional reproduzido ao realizar o teleporte do Salto Dimensional.")]
@@ -87,6 +79,23 @@ public class Ultimate_Glaive : MonoBehaviour
     private Coroutine energizedTimeoutCoroutine;
     private Coroutine recoveryCoroutine;
     private BoomerangWeapon activeUltimateBoomerang;
+
+    private GlaiveLungeVisual lungeVisual;
+    private BoomerangWeapon anchoredWeapon;
+
+    private void LateUpdate() => lungeVisual?.Draw();
+
+    private void ReleaseVisual()
+    {
+        lungeVisual?.Release();
+        lungeVisual = null;
+        if (anchoredWeapon)
+        {
+            anchoredWeapon.HoldingUltimateTip = false;
+            anchoredWeapon.RecoverToHandImmediate();
+        }
+        anchoredWeapon = null;
+    }
 
     private readonly HashSet<int> hitEnemyIds = new HashSet<int>();
 
@@ -167,6 +176,7 @@ public class Ultimate_Glaive : MonoBehaviour
     public void CancelPendingUltimate(bool refundCharge)
     {
         bool wasInRecovery = recoveryCoroutine != null;
+        ReleaseVisual();
 
         if (energizedTimeoutCoroutine != null)
         {
@@ -225,6 +235,8 @@ public class Ultimate_Glaive : MonoBehaviour
             onCancelledCallback: () => HandleEnergizedThrowCancelled(),
             speedMultiplier: energizedThrowSpeedMultiplier
         );
+        if (isAwaitingEnergizedThrow)
+            lungeVisual = new GlaiveLungeVisual(transform, weaponManager.rightHand, boomerang);
     }
 
     private void HandleEnergizedThrowArrived(BoomerangWeapon boomerang, Vector3 arrivalPos)
@@ -244,6 +256,7 @@ public class Ultimate_Glaive : MonoBehaviour
         if (!teleported && boomerang != null)
         {
             // Destino inválido no NavMesh: cancela teleporte sem consumir carga e retorna a lâmina normalmente
+            ReleaseVisual();
             boomerang.SetState(BoomerangState.Returning);
         }
     }
@@ -252,6 +265,7 @@ public class Ultimate_Glaive : MonoBehaviour
     {
         if (!isAwaitingEnergizedThrow) return;
 
+        ReleaseVisual();
         isAwaitingEnergizedThrow = false;
         activeUltimateBoomerang = null;
 
@@ -321,30 +335,37 @@ public class Ultimate_Glaive : MonoBehaviour
         SpawnOptionalVfx(originVfxPrefab, startPos, transform.rotation);
         PlayTeleportSfx();
 
-        // 4. Deslocamento via agent.Warp() + sincronização física (contorna propositalmente travas de Dash normal)
-        PerformNavMeshWarpTeleport(startPos, validatedEndPos);
-
-        // 5. Recuperação instantânea da Glaive para a mão do jogador
-        if (boomerang != null)
-        {
-            boomerang.RecoverToHandImmediate();
-        }
-
-        // 6. Dano e Stun ao longo do trajeto linear (cada inimigo atingido apenas uma vez)
-        ApplyPathDamageAndStun(startPos, validatedEndPos);
-
-        // 7. Feedback visual de rastro/feixe e impacto na chegada
-        SpawnTrailBeamVfx(startPos, validatedEndPos);
-        SpawnOptionalVfx(arrivalVfxPrefab, validatedEndPos, transform.rotation);
-
-        Debug.Log($"[Ultimate_Glaive] Salto Dimensional concluído! {startPos} -> {validatedEndPos} (dist={Vector3.Distance(startPos, validatedEndPos):F2}m).");
-
-        // 8. Finaliza Ultimate consumindo a carga após breve janela de recuperação
-        if (recoveryCoroutine != null)
-            StopCoroutine(recoveryCoroutine);
-        recoveryCoroutine = StartCoroutine(FinishAfterRecoveryCoroutine());
-
+        anchoredWeapon = boomerang;
+        boomerang.HoldingUltimateTip = true;
+        lungeVisual ??= new GlaiveLungeVisual(transform, weaponManager.rightHand, boomerang);
+        Vector3 forward = Vector3.ProjectOnPlane(validatedEndPos - startPos, Vector3.up);
+        if (forward.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(forward);
+        lungeVisual.Begin();
+        recoveryCoroutine = StartCoroutine(LungeAndRecover(startPos, validatedEndPos));
         return true;
+    }
+
+    private IEnumerator LungeAndRecover(Vector3 start, Vector3 end)
+    {
+        float duration = Mathf.Clamp(Vector3.Distance(start, end) / 52f, 0.09f, 0.22f);
+        float elapsed = 0f;
+        Vector3 previous = start;
+        hitEnemyIds.Clear();
+        while (elapsed < duration)
+        {
+            yield return null;
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            Vector3 position = Vector3.Lerp(start, end, t * (1.35f - 0.35f * t));
+            transform.position = position;
+            if (playerRb) playerRb.position = position;
+            ApplyPathDamageAndStun(previous, position);
+            previous = position;
+        }
+        PerformNavMeshWarpTeleport(start, end);
+        ReleaseVisual();
+        SpawnOptionalVfx(arrivalVfxPrefab, end, transform.rotation);
+        yield return FinishAfterRecoveryCoroutine();
     }
 
     /// <summary>
@@ -460,8 +481,6 @@ public class Ultimate_Glaive : MonoBehaviour
 
     private void ApplyPathDamageAndStun(Vector3 startPos, Vector3 endPos)
     {
-        hitEnemyIds.Clear();
-
         Vector3 capsuleBottomStart = startPos + Vector3.up * 0.35f;
         Vector3 capsuleTopStart    = startPos + Vector3.up * 1.85f;
         Vector3 travelVec          = endPos - startPos;
@@ -562,102 +581,6 @@ public class Ultimate_Glaive : MonoBehaviour
         {
             Destroy(instance, vfxLifetime);
         }
-    }
-
-    private void SpawnTrailBeamVfx(Vector3 startPos, Vector3 endPos)
-    {
-        Vector3 elevatedStart = startPos + Vector3.up * 1.0f;
-        Vector3 elevatedEnd   = endPos + Vector3.up * 1.0f;
-        Vector3 delta         = elevatedEnd - elevatedStart;
-        Quaternion beamRot    = delta.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(delta.normalized, Vector3.up) : transform.rotation;
-
-        if (trailBeamVfxPrefab != null)
-        {
-            Vector3 midPoint = (elevatedStart + elevatedEnd) * 0.5f;
-            GameObject beamInstance = Instantiate(trailBeamVfxPrefab, midPoint, beamRot);
-            if (beamInstance != null)
-            {
-                LineRenderer[] renderers = beamInstance.GetComponentsInChildren<LineRenderer>(true);
-                for (int i = 0; i < renderers.Length; i++)
-                {
-                    LineRenderer lr = renderers[i];
-                    if (lr == null) continue;
-
-                    lr.useWorldSpace = true;
-                    int count = Mathf.Max(2, lr.positionCount);
-                    lr.positionCount = count;
-                    for (int p = 0; p < count; p++)
-                    {
-                        float t = (float)p / (count - 1);
-                        lr.SetPosition(p, Vector3.Lerp(elevatedStart, elevatedEnd, t));
-                    }
-                }
-
-                Destroy(beamInstance, vfxLifetime);
-            }
-            return;
-        }
-
-        if (useProceduralTrailFallback && delta.sqrMagnitude > 0.01f)
-        {
-            StartCoroutine(SpawnProceduralDimensionalBeamCoroutine(elevatedStart, elevatedEnd));
-        }
-    }
-
-    private IEnumerator SpawnProceduralDimensionalBeamCoroutine(Vector3 startPoint, Vector3 endPoint)
-    {
-        GameObject beamObj = new GameObject("DimensionalJump_TrailFallback");
-        LineRenderer lr = beamObj.AddComponent<LineRenderer>();
-        lr.useWorldSpace = true;
-        lr.positionCount = 2;
-        lr.SetPosition(0, startPoint);
-        lr.SetPosition(1, endPoint);
-        lr.numCapVertices = 4;
-        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        lr.receiveShadows = false;
-
-        float initialWidth = Mathf.Clamp(trailWidthRadius * 0.35f, 0.2f, 0.85f);
-        lr.startWidth = initialWidth;
-        lr.endWidth = initialWidth * 0.65f;
-
-        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-            ?? Shader.Find("Universal Render Pipeline/Unlit")
-            ?? Shader.Find("Sprites/Default");
-
-        Material mat = null;
-        if (shader != null)
-        {
-            mat = new Material(shader);
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
-            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", proceduralTrailColor);
-            mat.color = proceduralTrailColor;
-            mat.renderQueue = 3000;
-            lr.material = mat;
-        }
-
-        const float fadeDuration = 0.35f;
-        float elapsed = 0f;
-        while (elapsed < fadeDuration && beamObj != null)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / fadeDuration);
-            float alpha = (1f - t) * proceduralTrailColor.a;
-
-            Color c = proceduralTrailColor;
-            c.a = alpha;
-            lr.startColor = c;
-            lr.endColor = c;
-            lr.startWidth = Mathf.Lerp(initialWidth, 0.02f, t);
-            lr.endWidth = Mathf.Lerp(initialWidth * 0.65f, 0.01f, t);
-            yield return null;
-        }
-
-        if (beamObj != null) Destroy(beamObj);
-        if (mat != null) Destroy(mat);
     }
 
     private void PlayTeleportSfx()

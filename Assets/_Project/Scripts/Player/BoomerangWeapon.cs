@@ -111,7 +111,7 @@ public class BoomerangWeapon : MonoBehaviour
     private Collider chainTarget;
 
     [Tooltip("Tecla alternativa (além do Botão Direito do Mouse) para ativar o Escudo Giratório.")]
-    public KeyCode shieldAlternateKey = KeyCode.R;
+    public KeyCode shieldAlternateKey = KeyCode.None;
 
     [Header("Cursor")]
     [Tooltip("Mantém o cursor do mouse sempre visível e destravado enquanto a Glaive estiver equipada.")]
@@ -250,6 +250,7 @@ public class BoomerangWeapon : MonoBehaviour
     private bool IsShieldParalysisActive => enableShieldMeleeParalysis || (tier4EffectManager != null && tier4EffectManager.HasEffect(Tier4EffectType.Boomerang_ShieldParalysis));
     private readonly HashSet<int> hitTargetsThisPhase = new HashSet<int>();
     private readonly Dictionary<int, float> hitCooldowns = new Dictionary<int, float>();
+    public bool HoldingUltimateTip { get; set; }
     private bool isUltimateEnergizedThrow;
     private Action<Vector3> onUltimateThrowArrived;
     private Action onUltimateThrowCancelled;
@@ -523,6 +524,7 @@ public class BoomerangWeapon : MonoBehaviour
             return;
         }
 
+        if (HoldingUltimateTip) return;
         UpdateAimCursor();
         UpdateLoopSfxVolume();
 
@@ -691,17 +693,17 @@ public class BoomerangWeapon : MonoBehaviour
                 if (airSpinVFX != null)
                 {
                     airSpinVFX.SetRadiusMultiplier(IsElectricCrystalActive ? areaMult * 1.4f : areaMult);
-                    airSpinVFX.SetAirSpinActive(true);
+                    airSpinVFX.SetAirSpinActive(!isUltimateEnergizedThrow);
                 }
 
                 if (electricCrystalVFX != null)
                 {
-                    electricCrystalVFX.SetDecoupledState(IsElectricCrystalActive, areaMult);
+                    electricCrystalVFX.SetDecoupledState(!isUltimateEnergizedThrow && IsElectricCrystalActive, areaMult);
                 }
 
                 if (echoVFX != null)
                 {
-                    echoVFX.SetEchoEmission(IsTranslucentClonesActive, false);
+                    echoVFX.SetEchoEmission(!isUltimateEnergizedThrow && IsTranslucentClonesActive, false);
                 }
                 break;
 
@@ -950,7 +952,7 @@ public class BoomerangWeapon : MonoBehaviour
                 break;
 
             case BoomerangState.Throw:
-                if (airSpinVFX != null)
+                if (!isUltimateEnergizedThrow && airSpinVFX != null)
                     airSpinVFX.UpdateAirSpin(dt, 1f + currentCharge01 * 0.35f);
 
                 if (electricCrystalVFX != null)
@@ -1031,7 +1033,7 @@ public class BoomerangWeapon : MonoBehaviour
         }
 
         // Botão Direito do Mouse ou Tecla R: Escudo Giratório Defensivo (SpinningShield)
-        bool shieldHeld = Input.GetMouseButton(1) || Input.GetKey(shieldAlternateKey);
+        bool shieldHeld = Input.GetMouseButton(1) || (shieldAlternateKey != KeyCode.R && Input.GetKey(shieldAlternateKey));
         if (currentState == BoomerangState.SpinningShield)
         {
             if (!shieldHeld || stateElapsedTime >= ShieldDuration)
@@ -1043,7 +1045,7 @@ public class BoomerangWeapon : MonoBehaviour
             return;
         }
 
-        bool shieldPressed = Input.GetMouseButtonDown(1) || Input.GetKeyDown(shieldAlternateKey);
+        bool shieldPressed = Input.GetMouseButtonDown(1) || (shieldAlternateKey != KeyCode.R && Input.GetKeyDown(shieldAlternateKey));
         if (shieldPressed && !Input.GetMouseButton(0) && !isWindupThrowPending && Time.time >= shieldReadyAt
             && (currentState == BoomerangState.Stowed || currentState == BoomerangState.Charging))
         {
@@ -1628,7 +1630,7 @@ public class BoomerangWeapon : MonoBehaviour
             break;
         }
 
-        if (!isUltimateEnergizedThrow && HitOutboundEnemies(dir, enemySweepDistance, hitRadius)) return;
+        if (HitOutboundEnemies(dir, enemySweepDistance, hitRadius)) return;
 
         if (wall.collider != null)
         {
@@ -1676,16 +1678,28 @@ public class BoomerangWeapon : MonoBehaviour
 
     private bool HitOutboundEnemies(Vector3 direction, float distance, float radius)
     {
-        var hits = Physics.SphereCastAll(transform.position, radius, direction, distance, ~0, QueryTriggerInteraction.Ignore);
+        var hits = Physics.SphereCastAll(transform.position, radius, direction, distance, ~0,
+            isUltimateEnergizedThrow ? QueryTriggerInteraction.Collide : QueryTriggerInteraction.Ignore);
         Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
         foreach (var hit in hits)
         {
             var enemy = hit.collider.GetComponentInParent<DummyHealth>();
+            if (enemy == null && isUltimateEnergizedThrow)
+            {
+                var swarm = hit.collider.GetComponentInParent<ShardSwarmHealth>();
+                if (swarm && swarm.CurrentHealth > 0 && !ChainPathBlocked(transform.position, hit.point)
+                    && hitTargetsThisPhase.Add(swarm.GetInstanceID()))
+                {
+                    float multiplier = offensiveStats ? offensiveStats.baseDamageMultiplier : 1f;
+                    swarm.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(24f * multiplier)), false, false);
+                }
+            }
             if (enemy == null || enemy.CurrentHealth <= 0 || hitTargetsThisPhase.Contains(enemy.GetInstanceID())) continue;
             Vector3 center = transform.position + direction * hit.distance;
             Vector3 point = hit.collider.ClosestPoint(center);
             if (ChainPathBlocked(transform.position, point)) continue;
             ApplyBoomerangDamageToEnemy(enemy, point, direction);
+            if (isUltimateEnergizedThrow) continue;
             if (piercingRemaining > 0)
             {
                 piercingRemaining--;

@@ -118,7 +118,8 @@ public class PlayerUltimate : MonoBehaviour
             }
         }
 
-        if (!AimSettings.IsGameplayUIOpen() && (Input.GetKeyDown(ultimateKey) || Input.GetKeyDown(KeyCode.U)))
+        if (Input.anyKeyDown && !AimSettings.IsGameplayUIOpen() &&
+            (Input.GetKeyDown(EquippedUltimateKey) || (EquippedUltimateKey != KeyCode.R && Input.GetKeyDown(KeyCode.U))))
         {
             Debug.Log($"[PlayerUltimate] Tecla U pressionada! Ready={isUltimateReady}, Active={isUltimateActive}, CD={currentCooldown:F1}s");
 
@@ -421,7 +422,9 @@ public class PlayerUltimate : MonoBehaviour
         }
     }
 
-    private WeaponType GetEquippedWeaponType()
+    public KeyCode EquippedUltimateKey => GetEquippedWeaponType(false) == WeaponType.Boomerang ? KeyCode.R : ultimateKey;
+
+    private WeaponType GetEquippedWeaponType(bool warn = true)
     {
         if (weaponManager != null && weaponManager.currentWeapon != null)
         {
@@ -431,7 +434,7 @@ public class PlayerUltimate : MonoBehaviour
             if (weaponManager.currentWeapon.GetComponent<BoomerangWeapon>() != null)
                 return WeaponType.Boomerang;
         }
-        Debug.LogWarning("[PlayerUltimate] Arma nao identificada. Assumindo Axe.");
+        if (warn) Debug.LogWarning("[PlayerUltimate] Arma nao identificada. Assumindo Axe.");
         return WeaponType.Axe;
     }
 
