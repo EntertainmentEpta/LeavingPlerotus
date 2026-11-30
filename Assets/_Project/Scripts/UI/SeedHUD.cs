@@ -44,6 +44,9 @@ public class SeedHUD : MonoBehaviour
         rt.sizeDelta = new Vector2(500f, 60f); // 2 linhas: SEED + RUN MODIFICADA
 
         seedText = textGo.AddComponent<TextMeshProUGUI>();
+        // Mesma fonte do HUD do jogo (Oswald Bold), igual ao CraftingUI.
+        TMP_FontAsset gameFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/Oswald Bold SDF");
+        if (gameFont != null) seedText.font = gameFont;
         seedText.fontSize = 18f;
         seedText.color = new Color(1f, 1f, 1f, 0.6f); // branco, 60% visível
         seedText.alignment = TextAlignmentOptions.TopLeft;
