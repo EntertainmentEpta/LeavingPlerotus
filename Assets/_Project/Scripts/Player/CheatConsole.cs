@@ -1,6 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
+using System.Collections;
 using System.Collections.Generic;
 
 public class CheatConsole : MonoBehaviour
@@ -28,6 +30,8 @@ public class CheatConsole : MonoBehaviour
     // ── Painel Secreto de Comandos (Dev Cheat Sheet) ─────────────────────────
     private GameObject secretCanvasGO;
     private GameObject secretPanelGO;
+    private ScrollRect secretScrollRect;
+    private GameObject fallbackCanvasGO;
     private bool isSecretPanelOpen = false;
 
     private struct CheatEntry
@@ -161,6 +165,191 @@ public class CheatConsole : MonoBehaviour
         {
             Destroy(secretCanvasGO);
         }
+        if (fallbackCanvasGO != null)
+        {
+            Destroy(fallbackCanvasGO);
+        }
+    }
+
+    private void EnsureEventSystem()
+    {
+        if (EventSystem.current == null)
+        {
+            EventSystem es = Object.FindFirstObjectByType<EventSystem>();
+            if (es == null)
+            {
+                GameObject esObj = new GameObject("EventSystem_CheatConsoleAuto");
+                esObj.AddComponent<EventSystem>();
+                esObj.AddComponent<StandaloneInputModule>();
+            }
+        }
+    }
+
+    private void CreateFallbackConsoleUI()
+    {
+        EnsureEventSystem();
+
+        if (fallbackCanvasGO != null)
+        {
+            fallbackCanvasGO.SetActive(true);
+            return;
+        }
+
+        fallbackCanvasGO = new GameObject("CheatConsole_FallbackCanvas");
+        DontDestroyOnLoad(fallbackCanvasGO);
+
+        Canvas canvas = fallbackCanvasGO.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 9999;
+
+        CanvasScaler scaler = fallbackCanvasGO.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        fallbackCanvasGO.AddComponent<GraphicRaycaster>();
+
+        // Barra inferior centralizada
+        GameObject barObj = new GameObject("ConsoleBar");
+        barObj.transform.SetParent(fallbackCanvasGO.transform, false);
+
+        RectTransform br = barObj.AddComponent<RectTransform>();
+        br.anchorMin = new Vector2(0.5f, 0f);
+        br.anchorMax = new Vector2(0.5f, 0f);
+        br.pivot = new Vector2(0.5f, 0f);
+        br.anchoredPosition = new Vector2(0f, 35f);
+        br.sizeDelta = new Vector2(900f, 56f);
+
+        Image barBg = barObj.AddComponent<Image>();
+        barBg.color = new Color(0.05f, 0.08f, 0.14f, 0.96f);
+
+        Outline outline = barObj.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0.9f, 1f, 0.85f);
+        outline.effectDistance = new Vector2(2f, -2f);
+
+        // Prefixo "💻 CHEAT >"
+        GameObject prefixObj = new GameObject("Prefix");
+        prefixObj.transform.SetParent(barObj.transform, false);
+        RectTransform pr = prefixObj.AddComponent<RectTransform>();
+        pr.anchorMin = new Vector2(0f, 0f);
+        pr.anchorMax = new Vector2(0f, 1f);
+        pr.pivot = new Vector2(0f, 0.5f);
+        pr.anchoredPosition = new Vector2(16f, 0f);
+        pr.sizeDelta = new Vector2(125f, 0f);
+
+        TextMeshProUGUI prefixTxt = prefixObj.AddComponent<TextMeshProUGUI>();
+        prefixTxt.text = "💻 CHEAT >";
+        prefixTxt.fontSize = 17f;
+        prefixTxt.fontStyle = FontStyles.Bold;
+        prefixTxt.color = new Color(0f, 0.95f, 1f);
+        prefixTxt.alignment = TextAlignmentOptions.MidlineLeft;
+
+        // Container Input
+        GameObject inputObj = new GameObject("InputField");
+        inputObj.transform.SetParent(barObj.transform, false);
+        RectTransform ir = inputObj.AddComponent<RectTransform>();
+        ir.anchorMin = new Vector2(0f, 0f);
+        ir.anchorMax = new Vector2(1f, 1f);
+        ir.offsetMin = new Vector2(145f, 8f);
+        ir.offsetMax = new Vector2(-130f, -8f);
+
+        TMP_InputField inputField = inputObj.AddComponent<TMP_InputField>();
+
+        // Text
+        GameObject textObj = new GameObject("Text");
+        textObj.transform.SetParent(inputObj.transform, false);
+        RectTransform tr = textObj.AddComponent<RectTransform>();
+        tr.anchorMin = Vector2.zero;
+        tr.anchorMax = Vector2.one;
+        tr.sizeDelta = Vector2.zero;
+
+        TextMeshProUGUI textComp = textObj.AddComponent<TextMeshProUGUI>();
+        textComp.fontSize = 16f;
+        textComp.color = Color.white;
+        textComp.alignment = TextAlignmentOptions.MidlineLeft;
+        inputField.textComponent = textComp;
+
+        // Placeholder
+        GameObject phObj = new GameObject("Placeholder");
+        phObj.transform.SetParent(inputObj.transform, false);
+        RectTransform phr = phObj.AddComponent<RectTransform>();
+        phr.anchorMin = Vector2.zero;
+        phr.anchorMax = Vector2.one;
+        phr.sizeDelta = Vector2.zero;
+
+        TextMeshProUGUI phComp = phObj.AddComponent<TextMeshProUGUI>();
+        phComp.text = "Digite o comando cheat aqui... (ex: armas, glaive, heal) [Enter]";
+        phComp.fontSize = 15f;
+        phComp.fontStyle = FontStyles.Italic;
+        phComp.color = new Color(0.6f, 0.7f, 0.8f, 0.6f);
+        phComp.alignment = TextAlignmentOptions.MidlineLeft;
+        inputField.placeholder = phComp;
+
+        // Ao pressionar Enter no InputField
+        inputField.onSubmit.AddListener((val) =>
+        {
+            if (!string.IsNullOrWhiteSpace(val))
+            {
+                CheckConsoleCommand(val);
+            }
+        });
+
+        // Botão ENVIAR
+        GameObject sendBtnObj = new GameObject("BtnSend");
+        sendBtnObj.transform.SetParent(barObj.transform, false);
+        RectTransform sbr = sendBtnObj.AddComponent<RectTransform>();
+        sbr.anchorMin = new Vector2(1f, 0.5f);
+        sbr.anchorMax = new Vector2(1f, 0.5f);
+        sbr.pivot = new Vector2(1f, 0.5f);
+        sbr.anchoredPosition = new Vector2(-12f, 0f);
+        sbr.sizeDelta = new Vector2(105f, 38f);
+
+        Image sendImg = sendBtnObj.AddComponent<Image>();
+        sendImg.color = new Color(0.12f, 0.55f, 0.35f, 0.95f);
+
+        Outline sendOutline = sendBtnObj.AddComponent<Outline>();
+        sendOutline.effectColor = new Color(0.2f, 0.9f, 0.5f, 0.8f);
+        sendOutline.effectDistance = new Vector2(1f, -1f);
+
+        Button sendBtn = sendBtnObj.AddComponent<Button>();
+        sendBtn.onClick.AddListener(() =>
+        {
+            if (consoleInput != null && !string.IsNullOrWhiteSpace(consoleInput.text))
+            {
+                CheckConsoleCommand(consoleInput.text);
+            }
+        });
+
+        GameObject sendTxtObj = new GameObject("Text");
+        sendTxtObj.transform.SetParent(sendBtnObj.transform, false);
+        RectTransform str = sendTxtObj.AddComponent<RectTransform>();
+        str.anchorMin = Vector2.zero;
+        str.anchorMax = Vector2.one;
+        str.sizeDelta = Vector2.zero;
+
+        TextMeshProUGUI sendTxt = sendTxtObj.AddComponent<TextMeshProUGUI>();
+        sendTxt.text = "ENVIAR";
+        sendTxt.fontSize = 13f;
+        sendTxt.fontStyle = FontStyles.Bold;
+        sendTxt.color = Color.white;
+        sendTxt.alignment = TextAlignmentOptions.Center;
+
+        consoleInput = inputField;
+    }
+
+    private IEnumerator FocusInputNextFrame()
+    {
+        yield return null;
+        if (consoleInput != null)
+        {
+            EnsureEventSystem();
+            if (EventSystem.current != null)
+            {
+                EventSystem.current.SetSelectedGameObject(consoleInput.gameObject);
+            }
+            consoleInput.Select();
+            consoleInput.ActivateInputField();
+        }
     }
 
     private void FindConsoleInput()
@@ -264,13 +453,29 @@ public class CheatConsole : MonoBehaviour
 
     void ToggleConsole()
     {
+        if (consoleInput == null)
+        {
+            FindConsoleInput();
+            if (consoleInput == null)
+            {
+                CreateFallbackConsoleUI();
+            }
+        }
+
         if (consoleInput == null) return;
 
         isConsoleActive = !isConsoleActive; // Inverte o estado
         UpdateOpenState();
         
-        // Ativa ou desativa a telinha do console
-        consoleInput.gameObject.SetActive(isConsoleActive);
+        // Ativa ou desativa a telinha do console (ou a barra container se for o fallback)
+        if (fallbackCanvasGO != null)
+        {
+            fallbackCanvasGO.SetActive(isConsoleActive);
+        }
+        else
+        {
+            consoleInput.gameObject.SetActive(isConsoleActive);
+        }
 
         // Se a Bolsa Sintética / Inventário estiver aberto por engano, fecha-o
         if (isConsoleActive && SyntheticBagUI.Instance != null)
@@ -282,12 +487,20 @@ public class CheatConsole : MonoBehaviour
         
         if (isConsoleActive)
         {
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
             consoleInput.text = ""; 
-            consoleInput.ActivateInputField();
-            Debug.Log("🔍 CHEAT: Console ABERTO e focado na tela.");
+            StartCoroutine(FocusInputNextFrame());
+            Debug.Log("🔍 CHEAT: Console ABERTO, cursor liberado e focado para digitação.");
         }
         else
         {
+            if (!isSecretPanelOpen)
+            {
+                Cursor.visible = false;
+                Cursor.lockState = CursorLockMode.Locked;
+                FreezePlayer(false);
+            }
             Debug.Log("🔍 CHEAT: Console FECHADO.");
         }
     }
@@ -295,6 +508,8 @@ public class CheatConsole : MonoBehaviour
     // ─── GESTÃO DO PAINEL SECRETO DE COMANDOS ────────────────────────────────
     public void OpenSecretCheatPanel()
     {
+        EnsureEventSystem();
+
         if (secretCanvasGO == null)
         {
             BuildSecretCheatPanelUI();
@@ -314,6 +529,12 @@ public class CheatConsole : MonoBehaviour
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
         FreezePlayer(true);
+
+        Canvas.ForceUpdateCanvases();
+        if (secretScrollRect != null)
+        {
+            secretScrollRect.verticalNormalizedPosition = 1f;
+        }
 
         LogAllCheatsToConsole();
     }
@@ -486,21 +707,47 @@ public class CheatConsole : MonoBehaviour
         closeTxt.color = Color.white;
         closeTxt.alignment = TextAlignmentOptions.Center;
 
-        // 5. Scroll View
+        // 5. Barra de Ações Rápidas (Acesso Direto com 1 clique, sem precisar rolar)
+        GameObject quickBarObj = new GameObject("QuickActionBar");
+        quickBarObj.transform.SetParent(secretPanelGO.transform, false);
+        RectTransform qbr = quickBarObj.AddComponent<RectTransform>();
+        qbr.anchorMin = new Vector2(0f, 1f);
+        qbr.anchorMax = new Vector2(1f, 1f);
+        qbr.pivot = new Vector2(0.5f, 1f);
+        qbr.anchoredPosition = new Vector2(0f, -76f);
+        qbr.sizeDelta = new Vector2(-40f, 38f);
+
+        HorizontalLayoutGroup hlg = quickBarObj.AddComponent<HorizontalLayoutGroup>();
+        hlg.spacing = 8f;
+        hlg.childControlWidth = true;
+        hlg.childControlHeight = true;
+        hlg.childForceExpandWidth = true;
+        hlg.childForceExpandHeight = true;
+
+        CreateQuickActionButton(quickBarObj.transform, "⚔️ GLAIVE", "arma glaive", new Color(0.1f, 0.45f, 0.6f, 0.95f), new Color(0.2f, 0.85f, 1.0f));
+        CreateQuickActionButton(quickBarObj.transform, "🔫 PISTOLA", "arma pistola", new Color(0.1f, 0.45f, 0.6f, 0.95f), new Color(0.2f, 0.85f, 1.0f));
+        CreateQuickActionButton(quickBarObj.transform, "🪓 TALHADOR", "arma machado", new Color(0.1f, 0.45f, 0.6f, 0.95f), new Color(0.2f, 0.85f, 1.0f));
+        CreateQuickActionButton(quickBarObj.transform, "🗡️ ADAGA", "arma adaga", new Color(0.1f, 0.45f, 0.6f, 0.95f), new Color(0.2f, 0.85f, 1.0f));
+        CreateQuickActionButton(quickBarObj.transform, "🔓 LIBERAR ARMAS", "armas", new Color(0.55f, 0.35f, 0.05f, 0.95f), new Color(1.0f, 0.8f, 0.2f));
+        CreateQuickActionButton(quickBarObj.transform, "💖 CURAR FULL", "heal", new Color(0.6f, 0.15f, 0.2f, 0.95f), new Color(1.0f, 0.4f, 0.5f));
+        CreateQuickActionButton(quickBarObj.transform, "⚡ SUPER GUN", "supergun", new Color(0.5f, 0.1f, 0.6f, 0.95f), new Color(0.9f, 0.4f, 1.0f));
+
+        // 6. Scroll View
         GameObject scrollObj = new GameObject("ScrollView");
         scrollObj.transform.SetParent(secretPanelGO.transform, false);
         RectTransform scr = scrollObj.AddComponent<RectTransform>();
         scr.anchorMin = new Vector2(0f, 0f);
         scr.anchorMax = new Vector2(1f, 1f);
         scr.offsetMin = new Vector2(20f, 15f);
-        scr.offsetMax = new Vector2(-20f, -80f);
+        scr.offsetMax = new Vector2(-20f, -125f);
 
         ScrollRect scrollRect = scrollObj.AddComponent<ScrollRect>();
+        secretScrollRect = scrollRect;
         scrollRect.horizontal = false;
         scrollRect.vertical = true;
-        scrollRect.scrollSensitivity = 35f;
+        scrollRect.scrollSensitivity = 50f;
 
-        // Viewport
+        // Viewport (com Image invisível para capturar raycast de drag e scroll wheel)
         GameObject viewport = new GameObject("Viewport");
         viewport.transform.SetParent(scrollObj.transform, false);
         RectTransform vr = viewport.AddComponent<RectTransform>();
@@ -508,6 +755,10 @@ public class CheatConsole : MonoBehaviour
         vr.anchorMax = Vector2.one;
         vr.sizeDelta = Vector2.zero;
         vr.pivot = new Vector2(0f, 1f);
+
+        Image vpImg = viewport.AddComponent<Image>();
+        vpImg.color = Color.clear;
+        vpImg.raycastTarget = true;
 
         viewport.AddComponent<RectMask2D>();
         scrollRect.viewport = vr;
@@ -533,14 +784,14 @@ public class CheatConsole : MonoBehaviour
         csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         scrollRect.content = cr;
 
-        // Scrollbar vertical
+        // Scrollbar vertical (22px para ser fácil de clicar e arrastar)
         GameObject scrollbarObj = new GameObject("Scrollbar");
         scrollbarObj.transform.SetParent(scrollObj.transform, false);
         RectTransform sbr = scrollbarObj.AddComponent<RectTransform>();
         sbr.anchorMin = new Vector2(1f, 0f);
         sbr.anchorMax = new Vector2(1f, 1f);
         sbr.pivot = new Vector2(1f, 1f);
-        sbr.sizeDelta = new Vector2(10f, 0f);
+        sbr.sizeDelta = new Vector2(22f, 0f);
         sbr.anchoredPosition = Vector2.zero;
 
         Image sbarBg = scrollbarObj.AddComponent<Image>();
@@ -567,11 +818,12 @@ public class CheatConsole : MonoBehaviour
 
         Image handleImg = handle.AddComponent<Image>();
         handleImg.color = new Color(0.2f, 0.7f, 0.9f, 0.85f);
+        handleImg.raycastTarget = true;
 
         scrollbar.handleRect = hrt;
         scrollbar.targetGraphic = handleImg;
         scrollRect.verticalScrollbar = scrollbar;
-        scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+        scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
         scrollRect.verticalScrollbarSpacing = 4f;
 
         // Popula as categorias e comandos
@@ -585,6 +837,39 @@ public class CheatConsole : MonoBehaviour
             }
             CreateCheatRow(content.transform, entry);
         }
+
+        Canvas.ForceUpdateCanvases();
+        scrollRect.verticalNormalizedPosition = 1f;
+    }
+
+    private void CreateQuickActionButton(Transform parent, string label, string payload, Color bgColor, Color outlineColor)
+    {
+        GameObject btnObj = new GameObject("QBtn_" + label);
+        btnObj.transform.SetParent(parent, false);
+
+        Image btnImg = btnObj.AddComponent<Image>();
+        btnImg.color = bgColor;
+
+        Outline ol = btnObj.AddComponent<Outline>();
+        ol.effectColor = outlineColor;
+        ol.effectDistance = new Vector2(1f, -1f);
+
+        Button btn = btnObj.AddComponent<Button>();
+        btn.onClick.AddListener(() => ExecuteFromSecretPanel(payload));
+
+        GameObject txtObj = new GameObject("Text");
+        txtObj.transform.SetParent(btnObj.transform, false);
+        RectTransform tr = txtObj.AddComponent<RectTransform>();
+        tr.anchorMin = Vector2.zero;
+        tr.anchorMax = Vector2.one;
+        tr.sizeDelta = Vector2.zero;
+
+        TextMeshProUGUI txt = txtObj.AddComponent<TextMeshProUGUI>();
+        txt.text = label;
+        txt.fontSize = 11f;
+        txt.fontStyle = FontStyles.Bold;
+        txt.color = Color.white;
+        txt.alignment = TextAlignmentOptions.Center;
     }
 
     private void CreateCategoryHeader(Transform parent, string categoryName)
@@ -1013,7 +1298,10 @@ public class CheatConsole : MonoBehaviour
                  command.StartsWith("weapon ", System.StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(command, "pistola", System.StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(command, "machado", System.StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(command, "adaga", System.StringComparison.OrdinalIgnoreCase))
+                 string.Equals(command, "adaga", System.StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(command, "glaive", System.StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(command, "bumerangue", System.StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(command, "boomerang", System.StringComparison.OrdinalIgnoreCase))
         {
             string weaponArg = command;
             if (command.StartsWith("arma ", System.StringComparison.OrdinalIgnoreCase)) weaponArg = command.Substring(5).Trim();

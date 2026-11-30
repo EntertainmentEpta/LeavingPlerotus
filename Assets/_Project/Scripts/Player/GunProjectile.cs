@@ -6,6 +6,7 @@ public class GunProjectile : MonoBehaviour
     [Header("Projectile Settings")]
     public float speed = 18f;
     public float lifetime = 5f;
+    [HideInInspector] public bool isSecondarySkill = false;
 
     private int damage;
     private int maxTargets;
@@ -166,6 +167,10 @@ public class GunProjectile : MonoBehaviour
             if (damageT4 != null) damageT4.ApplyDamageDealtEffects(hitDamage);
             if (damageT4 != null) damageT4.ApplyAreaDamageEffects(target.gameObject, hitDamage);
             ApplyKnockback(target);
+            if (isSecondarySkill)
+            {
+                EnemyKnockbackTrailVFX.AttachTo(target.gameObject, Mathf.Max(0.45f, stunDuration));
+            }
             if (stunDuration > 0f) target.ApplyStun(stunDuration);
             if (slowOnHit > 0f) target.ApplySlow(slowOnHit, slowDuration);
 
@@ -183,6 +188,10 @@ public class GunProjectile : MonoBehaviour
             if (t4 != null) t4.ApplyDamageDealtEffects(hitDamage);
             if (t4 != null) t4.ApplyAreaDamageEffects(swarmTarget.gameObject, hitDamage);
             ApplyKnockbackSwarm(swarmTarget);
+            if (isSecondarySkill)
+            {
+                EnemyKnockbackTrailVFX.AttachTo(swarmTarget.gameObject, 0.45f);
+            }
             if (t4 != null && swarmTarget.CurrentHealth > 0)
                 t4.ApplyOnHitEffects(swarmTarget.gameObject, isCritical);
         }

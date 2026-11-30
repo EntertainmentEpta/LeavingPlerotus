@@ -20205,6 +20205,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 5d0d28e8333b27b48971833b7b74cdc2, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3753942042497274665}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 5d0d28e8333b27b48971833b7b74cdc2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7182936450123847561}
   m_SourcePrefab: {fileID: 100100000, guid: 5d0d28e8333b27b48971833b7b74cdc2, type: 3}
 --- !u!4 &1398735089793247658 stripped
 Transform:
@@ -20260,6 +20263,21 @@ MonoBehaviour:
   aimConeXOffset: 0
   aimConeGroundOffset: 0.04
   minimumAimConeHalfAngle: 5
+  enableSecondarySkill: 1
+  secondarySkillAlternateKey: 324
+  secondaryCooldown: 3.5
+  secondaryBatteryCost: 2
+  secondaryDamageMultiplier: 1
+  secondaryEnemyKnockbackMultiplier: 8.5
+  secondaryEnemyStunDuration: 0.45
+  secondaryEnemySlowPercent: 0.6
+  secondaryEnemySlowDuration: 2
+  playerRecoilMiniDashSpeed: 26
+  playerRecoilMiniDashDuration: 0.22
+  secondaryProjectileCount: 1
+  secondarySpreadAngle: 8
+  secondaryFireSFX: {fileID: 8300000, guid: a4a2f59d6c4cefd4abbf00e265d33fe2, type: 3}
+  secondaryFireVolume: 0.95
 --- !u!114 &5590839371842489967
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -20291,6 +20309,10 @@ MonoBehaviour:
   weaponType: 3
   equipPosition: {x: -0.2, y: 0.2, z: 0}
   equipRotation: {x: 0, y: -180, z: -90}
+  stowedBackPosition: {x: 0, y: -0.08, z: -0.2}
+  stowedBackRotation: {x: 0, y: 0, z: 45}
+  isStowedOnBack: 0
+  disableEditorLiveHandSnap: 0
   weaponAnimatorOverride: {fileID: 9100000, guid: f3a791f61d9b45f0b23e41a392fbd884, type: 2}
 --- !u!65 &1895922270732995986
 BoxCollider:
@@ -20328,3 +20350,34 @@ MonoBehaviour:
   actionText: Pegar Adaga de Plasma
   fadeSpeed: 6
   promptOffset: {x: 0, y: 0.65, z: 0}
+  promptFontSize: 42
+--- !u!114 &7182936450123847561
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1739126729591517968}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a257e2697ea22b48ac0fbf42aa944a0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ultimate_Gun
+  ultimateName: O Expurgo Ressonante
+  barrageDuration: 2.8
+  baseShotsPerSecond: 14
+  scaleWithAttackSpeed: 1
+  moveSpeedMultiplier: 1
+  baseDamagePerShot: 14
+  projectileSpeed: 30
+  projectileRange: 26
+  spreadAngle: 1.8
+  glowColor: {r: 0.15, g: 0.95, b: 1, a: 1}
+  projectileLightIntensity: 2.8
+  projectileLightRange: 4
+  trailWidth: 0.28
+  barrelAlternateOffset: 0.14
+  shotSoundClip: {fileID: 8300000, guid: 3787e359b2bd83c45bbbd9314dfb35d3, type: 3}
+  shotVolume: 0.65
+  minPitch: 0.9
+  maxPitch: 1.15

@@ -92,9 +92,6 @@ public class PlayerUltimate : MonoBehaviour
         Ultimate_Dagger daggerUlt = GetComponent<Ultimate_Dagger>() ?? GetComponentInChildren<Ultimate_Dagger>();
         if (daggerUlt == null) gameObject.AddComponent<Ultimate_Dagger>();
 
-        Ultimate_Gun gunUlt = GetComponent<Ultimate_Gun>() ?? GetComponentInChildren<Ultimate_Gun>();
-        if (gunUlt == null) gameObject.AddComponent<Ultimate_Gun>();
-
         UltimateUI ui = GetComponent<UltimateUI>() ?? GetComponentInChildren<UltimateUI>();
         if (ui == null) gameObject.AddComponent<UltimateUI>();
     }
@@ -393,13 +390,20 @@ public class PlayerUltimate : MonoBehaviour
         }
         else if (activeType == WeaponType.Gun)
         {
-            Ultimate_Gun gunUlt = GetComponent<Ultimate_Gun>() ?? GetComponentInChildren<Ultimate_Gun>() ?? GetComponentInParent<Ultimate_Gun>();
+            Ultimate_Gun gunUlt = (weaponManager != null && weaponManager.currentWeapon != null ? weaponManager.currentWeapon.GetComponentInChildren<Ultimate_Gun>() : null)
+                ?? GetComponentInChildren<Ultimate_Gun>()
+                ?? GetComponent<Ultimate_Gun>()
+                ?? GetComponentInParent<Ultimate_Gun>();
+
             if (gunUlt != null)
             {
-                Debug.Log("[PlayerUltimate] Pistola equipada! Chamando Ultimate_Gun...");
+                Debug.Log("[PlayerUltimate] Pistola equipada! Chamando Ultimate_Gun da arma...");
                 gunUlt.ExecuteUltimate();
             }
-            else Debug.LogError("[PlayerUltimate] Componente Ultimate_Gun NAO ENCONTRADO!");
+            else
+            {
+                Debug.LogError("[PlayerUltimate] Componente Ultimate_Gun NAO ENCONTRADO na arma nem no jogador!");
+            }
         }
     }
 

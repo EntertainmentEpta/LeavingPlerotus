@@ -63,17 +63,24 @@ public class Ultimate_Gun : MonoBehaviour
     [Tooltip("Deslocamento lateral alternado do cano para simular disparos contínuos de cano duplo.")]
     public float barrelAlternateOffset = 0.14f;
 
-    [Header("🔊 Áudio")]
-    [Tooltip("Som do disparo rápido da rajada. Se nulo, busca o áudio padrão do GunAttack.")]
-    public AudioClip customShotClip;
+    [Header("🔊 Áudio do Disparo Individual (Tom Aleatório)")]
+    [Tooltip("Arraste aqui o som curto do disparo. Ele será tocado para CADA tiro individual da rajada.")]
+    public AudioClip shotSoundClip;
 
     [Tooltip("Volume dos disparos da rajada.")]
     [Range(0f, 1f)] public float shotVolume = 0.65f;
+
+    [Tooltip("Variação aleatória mínima de Tom / Pitch para cada disparo.")]
+    [Range(0.7f, 1.3f)] public float minPitch = 0.90f;
+
+    [Tooltip("Variação aleatória máxima de Tom / Pitch para cada disparo.")]
+    [Range(0.7f, 1.4f)] public float maxPitch = 1.15f;
 
     // Runtime refs
     private bool isFiringBarrage = false;
     public bool IsFiringBarrage => isFiringBarrage;
 
+    private AudioSource shotAudioSource;
     private PlayerUltimate playerUltimate;
     private GunAttack gunAttack;
     private PlayerM playerMovement;
@@ -95,6 +102,17 @@ public class Ultimate_Gun : MonoBehaviour
         playerMovement = GetComponentInParent<PlayerM>() ?? GetComponent<PlayerM>() ?? GetComponentInChildren<PlayerM>();
         weaponManager = GetComponentInParent<Player_WeaponManager>() ?? GetComponent<Player_WeaponManager>() ?? GetComponentInChildren<Player_WeaponManager>();
         offensiveAttributes = GetComponentInParent<PlayerAttributesOffensive>() ?? GetComponentInChildren<PlayerAttributesOffensive>() ?? PlayerAttributesOffensive.Instance;
+
+        if (shotAudioSource == null)
+        {
+            shotAudioSource = GetComponent<AudioSource>();
+            if (shotAudioSource == null)
+            {
+                shotAudioSource = gameObject.AddComponent<AudioSource>();
+            }
+            shotAudioSource.playOnAwake = false;
+            shotAudioSource.spatialBlend = 0f; // Som 2D limpo e nítido
+        }
     }
 
     /// <summary>
@@ -225,11 +243,11 @@ public class Ultimate_Gun : MonoBehaviour
             gunAttack.muzzleFlashVFX.Play(true);
         }
 
-        // Feedback Sonoro
-        AudioClip clipToPlay = customShotClip != null ? customShotClip : (gunAttack != null ? null : null);
-        if (clipToPlay != null)
+        // Feedback Sonoro Dinâmico (com tom/pitch aleatório a cada tiro para máximo dinamismo)
+        if (shotSoundClip != null && shotAudioSource != null)
         {
-            AudioSource.PlayClipAtPoint(clipToPlay, spawnPos, shotVolume);
+            shotAudioSource.pitch = Random.Range(minPitch, maxPitch);
+            shotAudioSource.PlayOneShot(shotSoundClip, shotVolume);
         }
     }
 

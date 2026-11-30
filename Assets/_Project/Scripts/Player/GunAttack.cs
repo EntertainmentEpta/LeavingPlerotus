@@ -84,6 +84,8 @@ public class GunAttack : MonoBehaviour
     [Min(0f)] public float secondarySpreadAngle = 8f;
     [Tooltip("Som opcional customizado para o disparo de recuo secundário.")]
     public AudioClip secondaryFireSFX;
+    [Tooltip("Volume do som da habilidade secundária.")]
+    [Range(0f, 1f)] public float secondaryFireVolume = 0.95f;
 
     private float nextFireTime;
     private float nextSecondaryFireTime;
@@ -1033,6 +1035,7 @@ public class GunAttack : MonoBehaviour
         {
             Vector3 recoilDirection = -aimDirection;
             playerMovement.ApplyRecoilMiniDash(recoilDirection, playerRecoilMiniDashSpeed, playerRecoilMiniDashDuration);
+            GunRecoilDustVFX.EmitRecoilDust(playerMovement.transform, recoilDirection, playerRecoilMiniDashDuration);
         }
 
         // 6. DISPARO DO PROJÉTIL DE IMPACTO / CONTROLE DE GRUPO COM KNOCKBACK REFORÇADO NOS INIMIGOS
@@ -1068,6 +1071,8 @@ public class GunAttack : MonoBehaviour
                 spawnPoint.position,
                 Quaternion.LookRotation(direction, Vector3.up));
 
+            projectile.isSecondarySkill = true; // Marca como projétil da skill secundária (ativa VFX de rastro de knockback)
+
             // Feedback visual: projétil de impacto ligeiramente maior e mais encorpado
             projectile.transform.localScale = projectile.transform.localScale * 1.35f;
 
@@ -1097,7 +1102,7 @@ public class GunAttack : MonoBehaviour
 
         if (secondaryFireSFX != null)
         {
-            AudioSource.PlayClipAtPoint(secondaryFireSFX, spawnPoint.position, 0.95f);
+            AudioSource.PlayClipAtPoint(secondaryFireSFX, spawnPoint.position, secondaryFireVolume);
         }
 
         // 8. Reinicia animação do disparo e notifica ouvintes
