@@ -850,7 +850,7 @@ public class SaveManager : MonoBehaviour
         bool shiftR = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) && Input.GetKeyDown(KeyCode.R);
         bool f5 = Input.GetKeyDown(KeyCode.F5);
 
-        if (shiftR || f5)
+        if (CheatConsole.CheatsAllowed && (shiftR || f5))
         {
             Debug.Log($"[DEBUG] Atalho de reinício acionado (Shift+R / F5) no Slot {ActiveSlot}!");
             RestartGameFromZero();
