@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2489045fa81506c4aae448c72da1f166, type: 3}
+  m_Name: ACH_SUIT_OVERDOSE
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.AchievementDefinition
+  achievementId: ACH_SUIT_OVERDOSE
+  title: Suit Overdose
+  description: "Use 10 c\xE1psulas de cura do traje em uma \xFAnica run."
+  icon: {fileID: 0}
+  accentColor: {r: 0.3, g: 1, b: 0.55, a: 1}
+  category: 4
+  targetValue: 10
+  isHidden: 0

@@ -1,0 +1,148 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4557776093487894562
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5893742586623411124}
+  - component: {fileID: 5040236585388081380}
+  - component: {fileID: 5767987712083702165}
+  - component: {fileID: 5049017161119266141}
+  - component: {fileID: 4716253076228469517}
+  - component: {fileID: 1483995272856296837}
+  - component: {fileID: 6099493972367226993}
+  - component: {fileID: 6446369261946109294}
+  m_Layer: 0
+  m_Name: TraineeAchievementSystem
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5893742586623411124
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5040236585388081380
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8808db19fd47f3943816a2a9c7b888f0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.AchievementService
+  database: {fileID: 11400000, guid: 357c1d2f21d1a6341a3fa779b0b8c12a, type: 2}
+  saveFileName: trainee_achievements.json
+  verboseLogs: 1
+--- !u!114 &5767987712083702165
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b481e838017f91546ab1e3a0779365ba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.ReflexProtocolTracker
+  bindingCheckInterval: 1
+  maxDodgeWindowSeconds: 3
+--- !u!114 &5049017161119266141
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77c856dc4dd2acc408d1ac97285ac5f5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.UntouchableExplorerTracker
+  bindingCheckInterval: 1
+--- !u!114 &4716253076228469517
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f8292ab445642404fa51799edddc624f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.ApexInfusionTracker
+  bindingCheckInterval: 1
+  minimumTier: 2
+--- !u!114 &1483995272856296837
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37078b338eae6d34b9f1384b21740828, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.GoodBoysProtocolTracker
+  bindingCheckInterval: 1
+--- !u!114 &6099493972367226993
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d04a4760079afdb48a0afb1bfa50e4f2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.SuitOverdoseTracker
+  bindingCheckInterval: 1
+--- !u!114 &6446369261946109294
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557776093487894562}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7cfcaf1f1fe2a7047a17bedfb202ece0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.AchievementToastQueue
+  toastPrefab: {fileID: 8998728513938118681, guid: 0ca94f3d117471a49928d3db48cad732, type: 3}
+  corner: 3
+  screenMargin: {x: 24, y: 140}
+  slideDistance: 60
+  canvasSortingOrder: 140
+  slideDuration: 0.35
+  holdDuration: 3.5
+  fadeDuration: 0.5
+  gapBetweenToasts: 0.25
+  waitForEptinhoPopup: 1
+  holdDuringCombat: 1
+  maxHoldSeconds: 4
+  verboseLogs: 1
+  holdCheckInterval: 0.25

@@ -19,6 +19,12 @@ namespace LeavingPlerotus.TraineeChallenge.OffScreenIndicator
             public ThreatVisualProfile profile;
         }
 
+        public static OffScreenIndicatorController Instance { get; private set; }
+
+        [Header("Persistência entre Cenas")]
+        [Tooltip("Mantém o indicador (Canvas, rastreador e marcadores) vivo ao sair da Base para as salas procedurais da run.")]
+        public bool persistAcrossScenes = true;
+
         [Header("Referências Principais")]
         [Tooltip("Rastreador observador de ameaças. Se vazio, será buscado automaticamente neste objeto ou na cena.")]
         public OffScreenThreatTracker threatTracker;
@@ -68,6 +74,19 @@ namespace LeavingPlerotus.TraineeChallenge.OffScreenIndicator
 
         private void Awake()
         {
+            if (persistAcrossScenes)
+            {
+                // Ao voltar para a Base, a cena traz um novo indicador: mantém o que já está persistente.
+                if (Instance != null && Instance != this)
+                {
+                    Destroy(transform.root.gameObject);
+                    return;
+                }
+
+                Instance = this;
+                DontDestroyOnLoad(transform.root.gameObject);
+            }
+
             if (threatTracker == null)
             {
                 threatTracker = GetComponent<OffScreenThreatTracker>() ?? FindFirstObjectByType<OffScreenThreatTracker>();
@@ -95,6 +114,40 @@ namespace LeavingPlerotus.TraineeChallenge.OffScreenIndicator
 
             RebuildProfileLookup();
             PrewarmPool();
+        }
+
+        private void OnEnable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            // Necessário porque o projeto usa "Enter Play Mode" sem Domain Reload.
+            Instance = null;
+        }
+
+        /// <summary>
+        /// Ao trocar de cena, a câmera antiga foi destruída: força buscar a Camera.main da nova cena
+        /// e esconde marcadores que apontavam para ameaças da cena anterior.
+        /// </summary>
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (mode != UnityEngine.SceneManagement.LoadSceneMode.Single) return;
+
+            targetCamera = null;
+            HideAllMarkers();
         }
 
         private void LateUpdate()
