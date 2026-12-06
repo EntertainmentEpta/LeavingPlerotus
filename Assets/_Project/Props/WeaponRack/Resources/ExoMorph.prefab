@@ -1106,7 +1106,7 @@ MonoBehaviour:
   upperLeftPivot: {fileID: 316482690525298666}
   lowerRightPivot: {fileID: 5908640531800192745}
   lowerLeftPivot: {fileID: 6123204643618764920}
-  primaryAttackKey: 113
+  primaryAttackKey: 0
   comboDamages: 140000001e00000028000000
   comboResetTime: 1.15
   inputBufferWindow: 0.22
@@ -1128,7 +1128,7 @@ MonoBehaviour:
   hydraulicCooldown: 3.5
   hydraulicKnockback: 11
   hydraulicExtensionDistance: 1.65
-  normalTipColor: {r: 0.2, g: 0.95, b: 1, a: 1}
+  normalTipColor: {r: 0.8, g: 0.82, b: 1, a: 1}
   chargeTipColor: {r: 1, g: 0.55, b: 0.1, a: 1}
   hitImpactPrefab: {fileID: 0}
 --- !u!114 &2422641000452281459

@@ -62,9 +62,48 @@ public class Ultimate_ExoMorph : MonoBehaviour
     private PlayerHealth playerHealth;
     private Tier4EffectManager tier4Manager;
 
+    // Instâncias ativas durante a Ultimate (limpas em OnDisable se interrompida)
+    private GameObject activeChargeOrb;
+    private GameObject activeBeamRoot;
+    private ExoMorphWeapon activeExoWeapon;
+
+    // Cache estático de materiais para evitar vazamento de memória (Material leak) por uso
+    private static Material s_ChargeOrbMat;
+    private static Material s_OuterBeamMat;
+    private static Material s_CoreBeamMat;
+    private static Material s_SpiralArcMat;
+
     private void Awake()
     {
         CacheComponents();
+    }
+
+    private void OnDisable()
+    {
+        if (!isUltActive) return;
+
+        StopAllCoroutines();
+        if (activeChargeOrb != null)
+        {
+            Destroy(activeChargeOrb);
+            activeChargeOrb = null;
+        }
+        if (activeBeamRoot != null)
+        {
+            Destroy(activeBeamRoot);
+            activeBeamRoot = null;
+        }
+        if (activeExoWeapon != null)
+        {
+            activeExoWeapon.SetExternalControl(false);
+            activeExoWeapon = null;
+        }
+
+        isUltActive = false;
+        if (playerUltimate != null)
+        {
+            playerUltimate.EndUltimateSequence();
+        }
     }
 
     private void CacheComponents()
@@ -106,13 +145,15 @@ public class Ultimate_ExoMorph : MonoBehaviour
             exoWeapon = GetComponentInChildren<ExoMorphWeapon>();
         }
 
+        activeExoWeapon = exoWeapon;
         if (exoWeapon != null)
         {
             exoWeapon.SetExternalControl(true);
+            exoWeapon.OrientPlayerTowardsAim();
         }
 
         // Fase 1: Convergência dos 4 braços com esfera de energia na ponta exata
-        GameObject chargeOrb = CreateChargeOrb();
+        activeChargeOrb = CreateChargeOrb();
         float elapsed = 0f;
 
         while (elapsed < convergeChargeDuration)
@@ -122,21 +163,31 @@ public class Ultimate_ExoMorph : MonoBehaviour
 
             if (exoWeapon != null)
             {
+                exoWeapon.OrientPlayerTowardsAim();
                 exoWeapon.SetArmsConvergencePose(Mathf.Lerp(0.15f, 0.95f, t), t);
             }
 
-            if (chargeOrb != null)
+            if (activeChargeOrb != null)
             {
                 Vector3 tipPos = GetBeamOrigin(exoWeapon, transform.forward);
-                chargeOrb.transform.position = tipPos;
+                activeChargeOrb.transform.position = tipPos;
                 float scale = Mathf.Lerp(0.06f, 0.34f, t);
-                chargeOrb.transform.localScale = Vector3.one * scale;
+                activeChargeOrb.transform.localScale = Vector3.one * scale;
             }
 
             yield return null;
         }
 
-        if (chargeOrb != null) Destroy(chargeOrb);
+        if (activeChargeOrb != null)
+        {
+            Destroy(activeChargeOrb);
+            activeChargeOrb = null;
+        }
+
+        if (exoWeapon != null)
+        {
+            exoWeapon.OrientPlayerTowardsAim();
+        }
 
         // Calcula direção frontal nivelada
         Vector3 forward = transform.forward;
@@ -147,7 +198,7 @@ public class Ultimate_ExoMorph : MonoBehaviour
         Vector3 beamOrigin = GetBeamOrigin(exoWeapon, forward);
 
         // Fase 2: Disparo do feixe em 3 camadas + dano perfurante em linha reta
-        GameObject beamRoot = CreateBeamVisualRoot(
+        activeBeamRoot = CreateBeamVisualRoot(
             out LineRenderer glowLine,
             out LineRenderer coreLine,
             out LineRenderer spiralLine);
@@ -165,13 +216,18 @@ public class Ultimate_ExoMorph : MonoBehaviour
             yield return null;
         }
 
-        if (beamRoot != null) Destroy(beamRoot);
+        if (activeBeamRoot != null)
+        {
+            Destroy(activeBeamRoot);
+            activeBeamRoot = null;
+        }
 
         // Fase 3: Retorna os braços à pose normal
         if (exoWeapon != null)
         {
             exoWeapon.SetExternalControl(false);
         }
+        activeExoWeapon = null;
 
         yield return new WaitForSeconds(recoveryDuration);
 
@@ -246,12 +302,20 @@ public class Ultimate_ExoMorph : MonoBehaviour
 
             if (beamKnockback > 0f)
             {
-                Rigidbody enemyRb = col.GetComponent<Rigidbody>() ?? col.GetComponentInParent<Rigidbody>();
-                if (enemyRb != null && !enemyRb.isKinematic)
+                bool isBossTarget = col.GetComponentInParent<BossController>() != null ||
+                                    col.GetComponentInParent<CristalCasulo>() != null;
+                float resist = enemy != null ? enemy.knockbackResistance : 0f;
+                if (!isBossTarget && resist < 0.99f)
                 {
-                    float resist = enemy != null ? enemy.knockbackResistance : 0f;
-                    float force = Mathf.Max(0f, beamKnockback * (1f - resist));
-                    enemyRb.AddForce(forward * force, ForceMode.Impulse);
+                    Rigidbody enemyRb = col.GetComponent<Rigidbody>() ?? col.GetComponentInParent<Rigidbody>();
+                    if (enemyRb != null && !enemyRb.isKinematic)
+                    {
+                        float force = Mathf.Max(0f, beamKnockback * (1f - resist));
+                        if (force > 0.01f)
+                        {
+                            enemyRb.AddForce(forward * force, ForceMode.Impulse);
+                        }
+                    }
                 }
             }
         }
@@ -308,11 +372,7 @@ public class Ultimate_ExoMorph : MonoBehaviour
         Renderer rend = orb.GetComponent<Renderer>();
         if (rend != null)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            Material mat = new Material(shader);
-            mat.SetColor("_BaseColor", outerBeamColor);
-            mat.color = outerBeamColor;
-            rend.sharedMaterial = mat;
+            rend.sharedMaterial = GetOrCreateUnlitMat(ref s_ChargeOrbMat, "ExoMorph_UltChargeOrb_Mat", outerBeamColor);
         }
 
         orb.transform.localScale = Vector3.one * 0.06f;
@@ -325,13 +385,13 @@ public class Ultimate_ExoMorph : MonoBehaviour
         out LineRenderer spiralLine)
     {
         GameObject root = new GameObject("ExoMorph_ConvergenceBeam");
-        glowLine   = CreateSegmentedLine(root.transform, "OuterGlowBeam", outerBeamColor);
-        coreLine   = CreateSegmentedLine(root.transform, "CoreBeam", coreBeamColor);
-        spiralLine = CreateSegmentedLine(root.transform, "SpiralArcBeam", spiralArcColor);
+        glowLine   = CreateSegmentedLine(root.transform, "OuterGlowBeam", GetOrCreateUnlitMat(ref s_OuterBeamMat, "ExoMorph_OuterBeam_Mat", outerBeamColor));
+        coreLine   = CreateSegmentedLine(root.transform, "CoreBeam", GetOrCreateUnlitMat(ref s_CoreBeamMat, "ExoMorph_CoreBeam_Mat", coreBeamColor));
+        spiralLine = CreateSegmentedLine(root.transform, "SpiralArcBeam", GetOrCreateUnlitMat(ref s_SpiralArcMat, "ExoMorph_SpiralArc_Mat", spiralArcColor));
         return root;
     }
 
-    private LineRenderer CreateSegmentedLine(Transform parent, string lineName, Color color)
+    private LineRenderer CreateSegmentedLine(Transform parent, string lineName, Material sharedMat)
     {
         GameObject go = new GameObject(lineName);
         go.transform.SetParent(parent, false);
@@ -340,16 +400,25 @@ public class Ultimate_ExoMorph : MonoBehaviour
         lr.positionCount = BeamSegments;
         lr.useWorldSpace = true;
         lr.numCapVertices = 4;
-
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
-                     ?? Shader.Find("Sprites/Default")
-                     ?? Shader.Find("Unlit/Color");
-        Material mat = new Material(shader);
-        mat.SetColor("_BaseColor", color);
-        mat.color = color;
-        lr.sharedMaterial = mat;
+        lr.sharedMaterial = sharedMat;
 
         return lr;
+    }
+
+    private static Material GetOrCreateUnlitMat(ref Material cache, string matName, Color color)
+    {
+        if (cache == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Unlit/Color");
+            if (shader == null) return null;
+            cache = new Material(shader) { name = matName };
+        }
+
+        if (cache.HasProperty("_BaseColor")) cache.SetColor("_BaseColor", color);
+        if (cache.HasProperty("_Color")) cache.SetColor("_Color", color);
+        return cache;
     }
 
     private void UpdateBeamVisualFrame(

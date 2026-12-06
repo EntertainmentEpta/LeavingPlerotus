@@ -86,6 +86,7 @@ public class CheatConsole : MonoBehaviour
         new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "arma machado", aliases = "machado, axe, talhador", description = "Equipa o Talhador diretamente na mão do personagem.", executePayload = "arma machado" },
         new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "arma adaga", aliases = "adaga, dagger, quartzo", description = "Equipa a Adaga de Quartzo diretamente na mão do personagem.", executePayload = "arma adaga" },
         new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "arma glaive", aliases = "glaive, boomerang, bumerangue", description = "Equipa a Glaive diretamente na mão do personagem.", executePayload = "arma glaive" },
+        new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "arma exomorph", aliases = "exomorph, exo, exoburrow", description = "Equipa o exoesqueleto EXO-MORPH nas costas do personagem.", executePayload = "arma exomorph" },
         new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "forca 10", aliases = "dano [X], str [X], strength [X]", description = "Multiplica o dano base por 10x (aceita qualquer valor: ex: forca 5, forca 50).", executePayload = "forca 10" },
         new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "heal", aliases = "vida, curar, god", description = "Restaura instantaneamente toda a vida e armadura do jogador ao máximo.", executePayload = "heal" },
         new CheatEntry { category = "⚔️ COMBATE, DANO & ATRIBUTOS", command = "biomassa", aliases = "biomass, bio, fullbio", description = "Enche a Biomassa do traje para 100% (libera a cura no [Q]).", executePayload = "biomassa" },
@@ -1408,7 +1409,10 @@ public class CheatConsole : MonoBehaviour
                  string.Equals(command, "adaga", System.StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(command, "glaive", System.StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(command, "bumerangue", System.StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(command, "boomerang", System.StringComparison.OrdinalIgnoreCase))
+                 string.Equals(command, "boomerang", System.StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(command, "exomorph", System.StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(command, "exo", System.StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(command, "exoburrow", System.StringComparison.OrdinalIgnoreCase))
         {
             string weaponArg = command;
             if (command.StartsWith("arma ", System.StringComparison.OrdinalIgnoreCase)) weaponArg = command.Substring(5).Trim();
@@ -1941,6 +1945,11 @@ public class CheatConsole : MonoBehaviour
             prefabToEquip = Resources.Load<GameObject>("Boomerang");
             displayName = "Glaive";
         }
+        else if (lower.Contains("exo"))
+        {
+            prefabToEquip = Resources.Load<GameObject>("ExoMorph");
+            displayName = "EXO-MORPH";
+        }
 
         if (prefabToEquip != null)
         {
@@ -1954,7 +1963,7 @@ public class CheatConsole : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning($"🔍 CHEAT: Arma '{weaponName}' não reconhecida. Use: adaga, talhador, ressonadora ou glaive.");
+            Debug.LogWarning($"🔍 CHEAT: Arma '{weaponName}' não reconhecida. Use: adaga, talhador, ressonadora, glaive ou exomorph.");
         }
     }
 

@@ -69,7 +69,7 @@ public class WeaponRack : MonoBehaviour
     [Tooltip("Rotação extra para o Bumerangue ficar perfeito no suporte.")]
     public Vector3 boomerangRotationOffset = new Vector3(0f, 90f, 25f);
     [Tooltip("Rotação extra para o EXO-MORPH ficar perfeito no suporte.")]
-    public Vector3 exoMorphRotationOffset = Vector3.zero;
+    public Vector3 exoMorphRotationOffset = new Vector3(0f, 18f, 0f);
 
     [Header("Comportamento Visual")]
     [Tooltip("Se marcado, as armas giram suavemente no expositor. Se desmarcado, ficam estáticas penduradas no rack.")]
@@ -311,7 +311,89 @@ public class WeaponRack : MonoBehaviour
             }
         }
 
-        // Slot 4: Bumerangue
+        // Calcula o eixo horizontal "para a direita da tela" e o espaçamento real entre as armas base
+        Vector3 stepRight = rgt * 0.75f;
+        Vector3 screenRightAxis = rgt;
+        Transform leftmostBase = slot1_AdagaAnchor;
+        Transform rightmostBase = slot3_PistolaAnchor;
+
+        List<Transform> baseAnchors = new List<Transform>(3);
+        if (slot1_AdagaAnchor != null) baseAnchors.Add(slot1_AdagaAnchor);
+        if (slot2_MachadoAnchor != null) baseAnchors.Add(slot2_MachadoAnchor);
+        if (slot3_PistolaAnchor != null) baseAnchors.Add(slot3_PistolaAnchor);
+
+        if (baseAnchors.Count >= 2)
+        {
+            Vector3 span = Vector3.zero;
+            float maxSqDist = -1f;
+            for (int a = 0; a < baseAnchors.Count; a++)
+            {
+                for (int b = a + 1; b < baseAnchors.Count; b++)
+                {
+                    Vector3 diff = baseAnchors[b].position - baseAnchors[a].position;
+                    Vector3 flat = new Vector3(diff.x, 0f, diff.z);
+                    if (flat.sqrMagnitude > maxSqDist)
+                    {
+                        maxSqDist = flat.sqrMagnitude;
+                        span = flat;
+                    }
+                }
+            }
+
+            if (span.sqrMagnitude > 0.0001f)
+            {
+                screenRightAxis = span.normalized;
+                // Orienta o eixo para a direita na tela (World +X na câmera padrão do Lobby)
+                if (Mathf.Abs(screenRightAxis.x) >= 0.01f)
+                {
+                    if (screenRightAxis.x < 0f) screenRightAxis = -screenRightAxis;
+                }
+                else if (Vector3.Dot(screenRightAxis, rgt) < 0f)
+                {
+                    screenRightAxis = -screenRightAxis;
+                }
+
+                baseAnchors.Sort((a, b) =>
+                    Vector3.Dot(a.position, screenRightAxis).CompareTo(Vector3.Dot(b.position, screenRightAxis)));
+
+                leftmostBase = baseAnchors[0];
+                rightmostBase = baseAnchors[baseAnchors.Count - 1];
+                stepRight = (rightmostBase.position - leftmostBase.position) / (baseAnchors.Count - 1);
+            }
+        }
+
+        float minSlotSeparation = Mathf.Max(0.45f, stepRight.magnitude * 0.55f);
+
+        // Slot 4: Bumerangue / Glaive (evita sobrepor qualquer âncora existente em cenas customizadas)
+        Vector3 desiredBoomerangPos;
+        if (slot3_PistolaAnchor != null && slot2_MachadoAnchor != null)
+        {
+            Vector3 candidate = slot3_PistolaAnchor.position + (slot3_PistolaAnchor.position - slot2_MachadoAnchor.position);
+            bool overlapsBase = false;
+            for (int i = 0; i < baseAnchors.Count; i++)
+            {
+                if (Vector3.Distance(candidate, baseAnchors[i].position) < minSlotSeparation)
+                {
+                    overlapsBase = true;
+                    break;
+                }
+            }
+
+            // Se a extrapolação cair em cima de outra arma (ex: Sector_Lobby onde Adaga está na direita),
+            // posiciona a Glaive na baia livre à esquerda com exatamente o mesmo espaçamento.
+            desiredBoomerangPos = overlapsBase && leftmostBase != null
+                ? leftmostBase.position - stepRight
+                : candidate;
+        }
+        else if (rightmostBase != null)
+        {
+            desiredBoomerangPos = rightmostBase.position + stepRight;
+        }
+        else
+        {
+            desiredBoomerangPos = rackBasePos + (rgt * 1.45f) + (Vector3.up * 1.15f) + (fwd * 0.22f);
+        }
+
         if (slot4_BoomerangAnchor == null || forceReset || slot4_BoomerangAnchor.position.y < minY)
         {
             Transform existing = transform.Find("Slot_4_Boomerang");
@@ -330,21 +412,43 @@ public class WeaponRack : MonoBehaviour
             {
                 GameObject go = new GameObject("Slot_4_Boomerang");
                 go.transform.SetParent(transform, true);
-                if (slot3_PistolaAnchor != null && slot2_MachadoAnchor != null)
-                {
-                    Vector3 step = slot3_PistolaAnchor.position - slot2_MachadoAnchor.position;
-                    go.transform.position = slot3_PistolaAnchor.position + step;
-                }
-                else
-                {
-                    go.transform.position = rackBasePos + (rgt * 1.45f) + (Vector3.up * 1.15f) + (fwd * 0.22f);
-                }
+                go.transform.position = desiredBoomerangPos;
                 go.transform.localRotation = Quaternion.identity;
                 slot4_BoomerangAnchor = go.transform;
             }
         }
 
-        // Slot 5: EXO-MORPH
+        if (slot4_BoomerangAnchor != null)
+        {
+            bool boomerangOverlaps = false;
+            for (int i = 0; i < baseAnchors.Count; i++)
+            {
+                if (Vector3.Distance(slot4_BoomerangAnchor.position, baseAnchors[i].position) < minSlotSeparation)
+                {
+                    boomerangOverlaps = true;
+                    break;
+                }
+            }
+            if (boomerangOverlaps)
+            {
+                slot4_BoomerangAnchor.position = desiredBoomerangPos;
+                slot4_BoomerangAnchor.localRotation = Quaternion.identity;
+            }
+        }
+
+        // Slot 5: EXO-MORPH — sempre o slot mais à direita, mantendo exatamente a mesma distância entre armas
+        Transform rightmostOfFirst4 = rightmostBase;
+        if (slot4_BoomerangAnchor != null &&
+            (rightmostOfFirst4 == null ||
+             Vector3.Dot(slot4_BoomerangAnchor.position, screenRightAxis) > Vector3.Dot(rightmostOfFirst4.position, screenRightAxis)))
+        {
+            rightmostOfFirst4 = slot4_BoomerangAnchor;
+        }
+
+        Vector3 desiredExoPos = rightmostOfFirst4 != null
+            ? rightmostOfFirst4.position + stepRight
+            : rackBasePos + (rgt * 2.15f) + (Vector3.up * 1.15f) + (fwd * 0.22f);
+
         if (slot5_ExoMorphAnchor == null || forceReset || slot5_ExoMorphAnchor.position.y < minY)
         {
             Transform existing = transform.Find("Slot_5_ExoMorph");
@@ -363,17 +467,19 @@ public class WeaponRack : MonoBehaviour
             {
                 GameObject go = new GameObject("Slot_5_ExoMorph");
                 go.transform.SetParent(transform, true);
-                if (slot4_BoomerangAnchor != null && slot3_PistolaAnchor != null)
-                {
-                    Vector3 step = slot4_BoomerangAnchor.position - slot3_PistolaAnchor.position;
-                    go.transform.position = slot4_BoomerangAnchor.position + step;
-                }
-                else
-                {
-                    go.transform.position = rackBasePos + (rgt * 2.15f) + (Vector3.up * 1.15f) + (fwd * 0.22f);
-                }
+                go.transform.position = desiredExoPos;
                 go.transform.localRotation = Quaternion.identity;
                 slot5_ExoMorphAnchor = go.transform;
+            }
+        }
+
+        if (slot5_ExoMorphAnchor != null && rightmostOfFirst4 != null)
+        {
+            float exoProjDelta = Vector3.Dot(slot5_ExoMorphAnchor.position - rightmostOfFirst4.position, screenRightAxis);
+            if (exoProjDelta < minSlotSeparation)
+            {
+                slot5_ExoMorphAnchor.position = desiredExoPos;
+                slot5_ExoMorphAnchor.localRotation = Quaternion.identity;
             }
         }
     }
@@ -574,6 +680,12 @@ public class WeaponRack : MonoBehaviour
                 GameObject displayObj = Instantiate(slot.weaponPrefab, slot.displayPoint.position, slot.displayPoint.rotation, visualsContainer.transform);
                 displayObj.name = $"Display_{slot.weaponId}";
                 displayObj.transform.localScale = slot.weaponPrefab.transform.localScale;
+
+                // Para o protótipo do EXO-MORPH, constrói o visual articulado multi-eixo antes de remover os MonoBehaviours
+                if (slot.weaponType == WeaponType.ExoMorph)
+                {
+                    ExoMorphWeapon.BuildArticulatedPrototypeVisuals(displayObj.transform, isDisplayReplica: true);
+                }
 
                 // Destrói rigidbodies, colliders e MONOBEHAVIOURS intrusivos (ItemFloat, Dagger_Pickup, Hitboxes)
                 // Isso impede 100% que a réplica teleporte para (0,0,0) ou caia pela física!
