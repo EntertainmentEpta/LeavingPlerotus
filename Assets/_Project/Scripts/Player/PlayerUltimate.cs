@@ -89,6 +89,9 @@ public class PlayerUltimate : MonoBehaviour
         Ultimate_Axe axeUlt = GetComponent<Ultimate_Axe>() ?? GetComponentInChildren<Ultimate_Axe>();
         if (axeUlt == null) gameObject.AddComponent<Ultimate_Axe>();
 
+        Ultimate_Dagger daggerUlt = GetComponent<Ultimate_Dagger>() ?? GetComponentInChildren<Ultimate_Dagger>();
+        if (daggerUlt == null) gameObject.AddComponent<Ultimate_Dagger>();
+
         UltimateUI ui = GetComponent<UltimateUI>() ?? GetComponentInChildren<UltimateUI>();
         if (ui == null) gameObject.AddComponent<UltimateUI>();
     }
@@ -174,7 +177,10 @@ public class PlayerUltimate : MonoBehaviour
         else if (animator == null || !animator.isActiveAndEnabled)
             animator = GetComponentInChildren<Animator>();
 
-        if (animator != null)
+        WeaponType activeType = GetEquippedWeaponType();
+        bool isGun = (activeType == WeaponType.Gun);
+
+        if (!isGun && animator != null)
         {
             Debug.Log($"[PlayerUltimate] Animator: '{animator.gameObject.name}'. Buscando parametros...");
             bool triggerFound = false;
@@ -198,7 +204,7 @@ public class PlayerUltimate : MonoBehaviour
                 animator.SetTrigger("Ult");
             }
         }
-        else
+        else if (!isGun)
         {
             Debug.LogError("[PlayerUltimate] ERRO CRITICO: Nenhum Animator encontrado no Player!");
         }
@@ -208,8 +214,12 @@ public class PlayerUltimate : MonoBehaviour
 
         StopAllCoroutines();
         ExecuteWeaponSpecificUltimate();
-        StartCoroutine(AutomaticUnlockCoroutine());
-        StartCoroutine(WatchdogSafetyCoroutine());
+
+        if (!isGun)
+        {
+            StartCoroutine(AutomaticUnlockCoroutine());
+            StartCoroutine(WatchdogSafetyCoroutine());
+        }
     }
 
     // ========================================================================
@@ -378,6 +388,31 @@ public class PlayerUltimate : MonoBehaviour
             }
             else Debug.LogError("[PlayerUltimate] Componente Ultimate_Dagger NAO ENCONTRADO!");
         }
+        else if (activeType == WeaponType.Gun)
+        {
+            Ultimate_Gun gunUlt = (weaponManager != null && weaponManager.currentWeapon != null ? weaponManager.currentWeapon.GetComponentInChildren<Ultimate_Gun>() : null)
+                ?? GetComponentInChildren<Ultimate_Gun>()
+                ?? GetComponent<Ultimate_Gun>()
+                ?? GetComponentInParent<Ultimate_Gun>();
+
+            if (gunUlt != null)
+            {
+                Debug.Log("[PlayerUltimate] Pistola equipada! Chamando Ultimate_Gun da arma...");
+                gunUlt.ExecuteUltimate();
+            }
+            else
+            {
+                Debug.LogError("[PlayerUltimate] Componente Ultimate_Gun NAO ENCONTRADO na arma nem no jogador!");
+            }
+        }
+    }
+
+    public bool IsMovementLocked()
+    {
+        if (!isUltimateActive) return false;
+        // Pistola (The Culling / Lucian R): Movimentação livre em qualquer direção enquanto atira
+        if (GetEquippedWeaponType() == WeaponType.Gun) return false;
+        return true;
     }
 
     private WeaponType GetEquippedWeaponType()
@@ -386,6 +421,10 @@ public class PlayerUltimate : MonoBehaviour
         {
             WeaponOffset offset = weaponManager.currentWeapon.GetComponent<WeaponOffset>();
             if (offset != null) return offset.weaponType;
+
+            if (weaponManager.currentWeapon.GetComponent<GunAttack>() != null) return WeaponType.Gun;
+            if (weaponManager.currentWeapon.GetComponent<BoomerangWeapon>() != null) return WeaponType.Boomerang;
+            if (weaponManager.currentWeapon.GetComponent<Ultimate_Dagger>() != null) return WeaponType.Dagger;
         }
         Debug.LogWarning("[PlayerUltimate] Arma nao identificada. Assumindo Axe.");
         return WeaponType.Axe;

@@ -81,11 +81,33 @@ public class PlayerM : MonoBehaviour
     private Texture2D contactShadowTex;
     private static readonly int AnimStateRunningHash = Animator.StringToHash("Running");
 
+    // Recuo / Knockback no Player
+    private Vector3 recoilVelocity = Vector3.zero;
+    [Header("Recoil / Knockback no Jogador")]
+    [Tooltip("Taxa de desaceleração do recuo no jogador (quanto maior, mais rápido o recuo para).")]
+    public float recoilDecayRate = 12f;
+
+    // Mini-Dash de Recuo (Habilidade Secundária)
+    private bool isRecoilDashing = false;
+    private float recoilDashElapsed = 0f;
+    private float recoilDashDuration = 0.22f;
+    private Vector3 recoilDashDirection = Vector3.zero;
+    private float recoilDashSpeed = 26f;
+
     public bool IsPlasmaActionLocked => isPlasmaActionLocked;
     public Vector3 MoveDirection => moveDirection;
 
     [HideInInspector]
     public float debuffSpeedMultiplier = 1.0f;
+
+    private float temporarySpeedBoostMultiplier = 1.0f;
+    private float temporarySpeedBoostDuration = 0f;
+
+    public void ApplyTemporarySpeedBoost(float multiplier, float duration)
+    {
+        temporarySpeedBoostMultiplier = Mathf.Max(temporarySpeedBoostMultiplier, multiplier);
+        temporarySpeedBoostDuration = Mathf.Max(temporarySpeedBoostDuration, duration);
+    }
 
     [Header("Running Footstep SFX")]
     [Tooltip("Som de passos ao correr. Arraste o AudioClip Running aqui.")]
@@ -189,6 +211,15 @@ public class PlayerM : MonoBehaviour
 
     private void Update()
     {
+        if (temporarySpeedBoostDuration > 0f)
+        {
+            temporarySpeedBoostDuration -= Time.deltaTime;
+            if (temporarySpeedBoostDuration <= 0f)
+            {
+                temporarySpeedBoostMultiplier = 1.0f;
+            }
+        }
+
         bool isUIBlocking = DialogManager.BlocksGameplayInput || 
                             GamePause.IsPaused || 
                             (CraftingUI.Instance != null && CraftingUI.Instance.IsOpen()) || 
@@ -220,9 +251,9 @@ public class PlayerM : MonoBehaviour
             Debug.LogWarning($"[PlayerM] targetSpeed: {targetSpeed}, debuffSpeedMultiplier: {debuffSpeedMultiplier}, speedMultiplier: {(playerAttributes != null ? playerAttributes.speedMultiplier : 1f)}");
         }
 
-        // Bloquear rotação e movimentação manual se o Ultimate estiver ativo
+        // Bloquear rotação e movimentação manual se o Ultimate estiver ativo e travar movimento
         PlayerUltimate ult = GetComponent<PlayerUltimate>() ?? GetComponentInChildren<PlayerUltimate>();
-        if (ult != null && ult.IsUltimateActive()) return;
+        if (ult != null && ult.IsUltimateActive() && ult.IsMovementLocked()) return;
 
         if (groundCheck != null) grounded = Physics.CheckSphere(groundCheck.position, groundRadius, whatIsGround);
 
@@ -244,7 +275,7 @@ public class PlayerM : MonoBehaviour
         }
 
         PlayerUltimate ult = GetComponent<PlayerUltimate>() ?? GetComponentInChildren<PlayerUltimate>();
-        if (ult != null && ult.IsUltimateActive())
+        if (ult != null && ult.IsUltimateActive() && ult.IsMovementLocked())
         {
             rb.linearVelocity = new Vector3(0, rb.linearVelocity.y, 0);
             EnforceBoundsAndVoidRescue();
@@ -254,6 +285,7 @@ public class PlayerM : MonoBehaviour
         if (dashScript != null && dashScript.isDashing)
         {
             externalKnockbackTimer = 0f;
+            isRecoilDashing = false;
             ApplyAntiCatapultAndGroundStick(isDashing: true);
             EnforceBoundsAndVoidRescue();
             return;
@@ -324,6 +356,36 @@ public class PlayerM : MonoBehaviour
         plasmaAimDirection = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
     }
 
+    /// <summary>
+    /// Aplica um recuo físico horizontal no jogador (ex: disparo da habilidade secundária da Pistola).
+    /// </summary>
+    public void ApplyRecoil(Vector3 recoilImpulse)
+    {
+        ApplyRecoilMiniDash(recoilImpulse.normalized, Mathf.Max(recoilImpulse.magnitude, 26f), 0.22f);
+    }
+
+    /// <summary>
+    /// Executa um mini-dash de recuo na direção indicada (ex: recuo para trás no disparo da Pistola).
+    /// </summary>
+    public void ApplyRecoilMiniDash(Vector3 direction, float speed = 26f, float duration = 0.22f)
+    {
+        if (direction.sqrMagnitude < 0.001f) return;
+        recoilDashDirection = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
+        recoilDashSpeed = Mathf.Max(12f, speed);
+        recoilDashDuration = Mathf.Max(0.05f, duration);
+        recoilDashElapsed = 0f;
+        isRecoilDashing = true;
+        recoilVelocity = Vector3.zero;
+
+        if (rb != null)
+        {
+            rb.linearVelocity = new Vector3(
+                recoilDashDirection.x * recoilDashSpeed,
+                rb.linearVelocity.y,
+                recoilDashDirection.z * recoilDashSpeed);
+        }
+    }
+
     private void MyInput()
     {
         // Permite movimentação fluida durante o disparo da pistola (strafing)
@@ -350,7 +412,8 @@ public class PlayerM : MonoBehaviour
         }
 
         float attrMult = (playerAttributes != null) ? playerAttributes.speedMultiplier : 1f;
-        float totalSpeedMult = attrMult * debuffSpeedMultiplier;
+        float boostMult = (temporarySpeedBoostDuration > 0f) ? temporarySpeedBoostMultiplier : 1.0f;
+        float totalSpeedMult = attrMult * debuffSpeedMultiplier * boostMult;
 
         float firingPenalty = (hasWeaponInHand && isPlasmaActionLocked) ? plasmaMoveSpeedMultiplier : 1.0f;
         bool isMeleeAttackActive = hasWeaponInHand && attackScript != null && attackScript.isAttacking && attackScript.HasDrawnMeleeWeapon();
@@ -373,6 +436,34 @@ public class PlayerM : MonoBehaviour
 
     private void MovePlayer()
     {
+        // Se estiver em mini-dash de recuo para trás (Skill da Pistola), mantém a velocidade rápida de evasão
+        if (isRecoilDashing)
+        {
+            recoilDashElapsed += Time.fixedDeltaTime;
+            float progress = Mathf.Clamp01(recoilDashElapsed / Mathf.Max(0.01f, recoilDashDuration));
+
+            // Curva rápida com amortecimento suave próximo ao fim
+            float currentSpeed = Mathf.Lerp(recoilDashSpeed, recoilDashSpeed * 0.35f, progress);
+            rb.linearVelocity = new Vector3(
+                recoilDashDirection.x * currentSpeed,
+                rb.linearVelocity.y,
+                recoilDashDirection.z * currentSpeed);
+
+            if (recoilDashElapsed >= recoilDashDuration)
+            {
+                isRecoilDashing = false;
+                if (moveDirection.sqrMagnitude > 0.01f)
+                {
+                    rb.linearVelocity = new Vector3(moveDirection.x * targetSpeed, rb.linearVelocity.y, moveDirection.z * targetSpeed);
+                }
+                else
+                {
+                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                }
+            }
+            return;
+        }
+
         if (externalKnockbackTimer > 0f)
         {
             // Mantém o impulso real do knockback com desaceleração natural suave (sem o MovePlayer anular no frame seguinte!)
@@ -387,10 +478,21 @@ public class PlayerM : MonoBehaviour
         Vector3 currentVelocity = rb.linearVelocity;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
+        // Processa amortecimento suave do recuo físico
+        if (recoilVelocity.sqrMagnitude > 0.001f)
+        {
+            targetVelocity += recoilVelocity;
+            recoilVelocity = Vector3.Lerp(recoilVelocity, Vector3.zero, Mathf.Max(1f, recoilDecayRate) * Time.fixedDeltaTime);
+            if (recoilVelocity.sqrMagnitude < 0.01f)
+            {
+                recoilVelocity = Vector3.zero;
+            }
+        }
+
         if (isAttacking)
         {
             // Mantém movimentação fluida nos primeiros golpes do combo, desacelerando mais apenas nos finalizadores
-            Vector3 attackVelocity = moveDirection.sqrMagnitude > 0.0001f
+            Vector3 attackVelocity = (moveDirection.sqrMagnitude > 0.0001f || recoilVelocity.sqrMagnitude > 0.001f)
                 ? new Vector3(targetVelocity.x, currentVelocity.y, targetVelocity.z)
                 : new Vector3(0f, currentVelocity.y, 0f);
             float attackBlend = moveDirection.sqrMagnitude > 0.0001f ? 12f : 14f;
@@ -398,9 +500,9 @@ public class PlayerM : MonoBehaviour
         }
         else
         {
-            // Movimento suave normal (com frenagem rápida quando fortemente desacelerado pelo charge)
-            float blendRate = (isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.15f)
-                ? Mathf.Max(acceleration, 40f)
+            // Movimento suave normal (com resposta rápida se houver recuo ativo ou desaceleração forte)
+            float blendRate = ((isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.15f) || recoilVelocity.sqrMagnitude > 0.05f)
+                ? Mathf.Max(acceleration, 50f)
                 : acceleration;
             Vector3 newVelocity = new Vector3(targetVelocity.x, currentVelocity.y, targetVelocity.z);
             rb.linearVelocity = Vector3.Lerp(currentVelocity, newVelocity, blendRate * Time.fixedDeltaTime);
@@ -475,6 +577,8 @@ public class PlayerM : MonoBehaviour
     {
         moveDirection = Vector3.zero;
         targetSpeed = 0f;
+        isRecoilDashing = false;
+        recoilVelocity = Vector3.zero;
 
         if (rb != null && !rb.isKinematic)
         {
@@ -666,9 +770,11 @@ public class PlayerM : MonoBehaviour
         // 2. Cap horizontal global: impede somar Dash + knockback e atravessar paredes
         float maxXZ = isDashing
             ? Mathf.Max(32f, dashScript != null ? dashScript.dashSpeed + 2f : 32f)
-            : (externalKnockbackTimer > 0f
-                ? Mathf.Max(maxNonDashHorizontalSpeed, externalKnockbackMaxSpeed)
-                : Mathf.Max(maxNonDashHorizontalSpeed, sprintSpeed * 1.6f));
+            : (isRecoilDashing
+                ? Mathf.Max(maxNonDashHorizontalSpeed, recoilDashSpeed + 2f)
+                : (externalKnockbackTimer > 0f
+                    ? Mathf.Max(maxNonDashHorizontalSpeed, externalKnockbackMaxSpeed)
+                    : Mathf.Max(maxNonDashHorizontalSpeed, sprintSpeed * 1.6f)));
         Vector2 planar = new Vector2(vel.x, vel.z);
         if (planar.magnitude > maxXZ)
         {
