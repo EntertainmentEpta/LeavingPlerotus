@@ -153,6 +153,10 @@ public class GoblinAI_Transform : MonoBehaviour
     public float meleeRecoveryTime = 0.60f;
     [Tooltip("Som de aviso/preparação antes do golpe de picareta.")]
     public AudioClip meleeTelegraphSound;
+    [Tooltip("Sons aleatórios de corte/slash rápido disparados no momento do golpe de picareta.")]
+    public AudioClip[] meleeSlashSounds;
+    [Range(0f, 1f)]
+    public float meleeSlashSoundVolume = 0.85f;
 
     // ── Strafe ──────────────────────────────────────────────────────
     [Header("Strafe (Lateral movement when attacking)")]
@@ -298,6 +302,24 @@ public class GoblinAI_Transform : MonoBehaviour
         AudioClip clip = dieSounds[Random.Range(0, dieSounds.Length)];
         if (clip != null)
             PlayClipAtPointWithPitch(clip, transform.position, Random.Range(0.9f, 1.1f), dieSoundVolume);
+    }
+
+    private void PlayMeleeSlashSound(Vector3 position)
+    {
+        if (meleeSlashSounds != null && meleeSlashSounds.Length > 0)
+        {
+            AudioClip clip = meleeSlashSounds[Random.Range(0, meleeSlashSounds.Length)];
+            if (clip != null)
+            {
+                PlayClipAtPointWithPitch(clip, position, Random.Range(1.06f, 1.24f), meleeSlashSoundVolume);
+                return;
+            }
+        }
+
+        if (throwSound != null)
+        {
+            PlayClipAtPointWithPitch(throwSound, position, Random.Range(1.22f, 1.38f), meleeSlashSoundVolume * 0.75f);
+        }
     }
 
     // ── Crystal Tuner Buff ──────────────────────────────────────────
@@ -728,6 +750,7 @@ public class GoblinAI_Transform : MonoBehaviour
                 spawnedSlash = true;
                 Quaternion lockedRot = Quaternion.LookRotation(lockedForward);
                 float visibleDuration = SpawnMeleeSlashVfx(transform.position, lockedRot, scaleFactor, out vfxCenter, out vfxRadius);
+                PlayMeleeSlashSound(vfxCenter);
                 hitWindowEnd = Mathf.Max(hitWindowStart + 0.08f, slashTime + visibleDuration);
                 endTime = Mathf.Max(holdEnd, hitWindowEnd) + Mathf.Max(0.15f, meleeRecoveryTime);
             }

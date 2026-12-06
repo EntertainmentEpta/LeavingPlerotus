@@ -58,8 +58,18 @@ public abstract class ShieldProjectile : MonoBehaviour
         if (enemy != null || swarm != null)
         {
             spent = true;
-            if (enemy != null) enemy.TakeDamage(ReflectedDamage, isProjectile: true);
-            else swarm.TakeDamage(ReflectedDamage);
+            BossController boss = other.GetComponentInParent<BossController>();
+            if (boss != null)
+            {
+                int bonusDmg = Mathf.Max(ReflectedDamage * 2, 45);
+                if (enemy != null) enemy.TakeDamage(bonusDmg, isProjectile: true);
+                boss.OnReflectedProjectileHit(bonusDmg, transform.position);
+            }
+            else
+            {
+                if (enemy != null) enemy.TakeDamage(ReflectedDamage, isProjectile: true);
+                else swarm.TakeDamage(ReflectedDamage);
+            }
             Destroy(gameObject);
             return true;
         }

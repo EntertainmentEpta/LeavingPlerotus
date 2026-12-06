@@ -136,22 +136,24 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Spider_AI
   activationDistance: 20
-  moveSpeed: 6.2
-  rotationSpeed: 12
-  leapForce: 16
+  moveSpeed: 4.6
+  rotationSpeed: 10
+  leapForce: 13.5
+  leapArcHeight: 2.1
+  leapWindupDuration: 0.34
   leapUpForce: 0
-  leapRange: 6
-  leapCooldown: 1.8
+  leapRange: 7.5
+  leapCooldown: 2.4
   leapDamage: 12
   leapHitRadius: 1.45
-  leapDuration: 0.24
-  leapLandingDuration: 0.1
-  eliteLeapCount: 3
-  elitePauseBetweenLeaps: 0.16
-  retreatChance: 0.9
-  retreatForce: 12
-  retreatDuration: 0.26
-  retreatCooldown: 1
+  leapDuration: 0.5
+  leapLandingDuration: 0.35
+  eliteLeapCount: 2
+  elitePauseBetweenLeaps: 0.3
+  retreatChance: 0.55
+  retreatForce: 8.5
+  retreatDuration: 0.28
+  retreatCooldown: 2
   walkingSounds:
   - {fileID: 8300000, guid: 5401201776ce46159bcf8d53ca9ae56b, type: 3}
   - {fileID: 8300000, guid: 21224e3e4a404f2baec63aad0385f414, type: 3}

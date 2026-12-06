@@ -20,7 +20,16 @@ public static class GamePause
 
     public static void Acquire(Object owner)
     {
-        if (owner == null || s_owners.Contains(owner)) return;
+        if (owner == null) return;
+        Prune();
+        if (s_owners.Contains(owner))
+        {
+            // Promove o owner para o topo da pilha para que sempre receba input se reaberto
+            s_owners.Remove(owner);
+            s_owners.Add(owner);
+            Time.timeScale = 0f;
+            return;
+        }
         if (s_owners.Count == 0) s_resumeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
         s_owners.Add(owner);
         Time.timeScale = 0f;
@@ -41,8 +50,11 @@ public static class GamePause
         Time.timeScale = 1f;
     }
 
-    // Donos destruídos sem chamar Release (troca de cena com diálogo aberto) aparecem como fake-null na Unity.
-    private static void Prune() => s_owners.RemoveAll(o => o == null);
+    // Donos destruídos ou desativados sem chamar Release (troca/restart de cena) não podem travar o topo da pilha.
+    private static void Prune() => s_owners.RemoveAll(o =>
+        o == null ||
+        (o is Behaviour b && !b.isActiveAndEnabled) ||
+        (o is GameObject g && !g.activeInHierarchy));
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Init()

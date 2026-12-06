@@ -65,8 +65,22 @@ public class DialogManager : MonoBehaviour
 
     private void Awake()
     {
+        // Sempre esconde o painel de cena antes de checar duplicata para jamais sobrar painel fantasma visível após reload
+        if (dialogPanel != null)
+        {
+            dialogPanel.SetActive(false);
+        }
+
         if (_instance != null && _instance != this)
         {
+            // Se a instância anterior era um fallback sem retrato/painel da cena, adota o da cena atual
+            if (dialogPanel != null && _instance.dialogPanel == null)
+            {
+                _instance.dialogPanel = dialogPanel;
+                _instance.portraitImage = portraitImage;
+                _instance.dialogText = dialogText;
+                _instance.EnsureCanvasGroup();
+            }
             Destroy(gameObject);
             return;
         }
@@ -76,7 +90,23 @@ public class DialogManager : MonoBehaviour
         {
             dialogPanel.SetActive(false);
             if (panelCanvasGroup != null) panelCanvasGroup.alpha = 0f;
+            EnsureDialogOnTopCanvas();
         }
+    }
+
+    private void EnsureDialogOnTopCanvas()
+    {
+        if (dialogPanel == null) return;
+        Canvas rootCanvas = dialogPanel.GetComponentInParent<Canvas>();
+        if (rootCanvas != null)
+        {
+            Canvas topCanvas = rootCanvas.rootCanvas != null ? rootCanvas.rootCanvas : rootCanvas;
+            if (topCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                topCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            if (topCanvas.sortingOrder < 2500)
+                topCanvas.sortingOrder = 2500;
+        }
+        dialogPanel.transform.SetAsLastSibling();
     }
 
     public void EnsureUI()
@@ -198,10 +228,27 @@ public class DialogManager : MonoBehaviour
     {
         if (!isOpen) return;
         if (Time.frameCount == openedFrame) return;
-        if (GamePause.TopOwner != this) return;
 
-        // Se o jogador estiver na animação de acordar, bloqueia qualquer avanço/interação de diálogo
-        if (isWaitingForWakeUp || PlayerWakeUpEffect.IsWakingUp) return;
+        // Se o painel já está visível mas o flag estático de wake-up ficou preso após restart, limpa automaticamente
+        if (!isWaitingForWakeUp && PlayerWakeUpEffect.IsWakingUp)
+        {
+            if (dialogPanel != null && dialogPanel.activeInHierarchy && !PlayerWakeUpEffect.IsRunning)
+            {
+                PlayerWakeUpEffect.ForceClear();
+            }
+            else
+            {
+                return;
+            }
+        }
+        if (isWaitingForWakeUp) return;
+
+        // Garante que um modal fantasma/inativo de antes do restart não impeça o clique no diálogo
+        if (GamePause.TopOwner != this)
+        {
+            if (GamePause.TopOwner is PauseMenuController) return;
+            GamePause.Acquire(this);
+        }
 
         // VOLTAR — Seta Esquerda ou Backspace (tecla A removida para não conflitar com movimento)
         if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.Backspace))
@@ -236,11 +283,7 @@ public class DialogManager : MonoBehaviour
     public void StartDialog(string[] lines, Action onComplete = null)
     {
         EnsureUI();
-        if (dialogPanel != null)
-        {
-            Canvas c = dialogPanel.GetComponentInParent<Canvas>();
-            if (c != null && c.sortingOrder < 1500) c.sortingOrder = 1500;
-        }
+        EnsureDialogOnTopCanvas();
 
         if (lines == null || lines.Length == 0 || dialogPanel == null || dialogText == null)
         {
@@ -343,6 +386,10 @@ public class DialogManager : MonoBehaviour
 
         isWaitingForWakeUp = false;
         wakeUpWaitRoutine = null;
+        if (PlayerWakeUpEffect.IsWakingUp)
+        {
+            PlayerWakeUpEffect.ForceClear();
+        }
 
         // Pausa dramática com a visão 100% nítida e os olhos abertos antes de surgir a caixa e começar a fala
         yield return new WaitForSecondsRealtime(0.4f);

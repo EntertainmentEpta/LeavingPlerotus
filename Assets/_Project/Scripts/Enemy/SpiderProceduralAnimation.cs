@@ -217,22 +217,25 @@ public class SpiderProceduralAnimation : MonoBehaviour
             speed = Mathf.Max(speed, localVel.magnitude);
         }
 
+        bool isWindingUp = spiderAI != null && spiderAI.IsWindingUpLeap;
         bool isLeaping = spiderAI != null && spiderAI.IsLeaping;
         bool isRetreating = spiderAI != null && spiderAI.IsRetreating;
 
-        // Mantém o corpo bem baixo e aerodinâmico no dash pra frente e leve inclinação no recuo
+        // Agacha e recua o corpo na preparação do pulo (telégrafo claro), projeta à frente no salto e inclina no recuo
         if (modelRoot != null)
         {
             Vector3 targetModelOffset = Vector3.zero;
-            if (isLeaping)
-                targetModelOffset = new Vector3(0f, -0.06f, 0.14f);
+            if (isWindingUp)
+                targetModelOffset = new Vector3(0f, -0.15f, -0.18f);
+            else if (isLeaping)
+                targetModelOffset = new Vector3(0f, 0.08f, 0.16f);
             else if (isRetreating)
                 targetModelOffset = new Vector3(0f, -0.05f, -0.10f);
 
             modelRoot.localPosition = Vector3.Lerp(
                 modelRoot.localPosition,
                 initialModelLocalPos + targetModelOffset,
-                Time.deltaTime * 18f
+                Time.deltaTime * 16f
             );
         }
 

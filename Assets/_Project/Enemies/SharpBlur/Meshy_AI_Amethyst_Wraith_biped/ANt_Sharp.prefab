@@ -806,18 +806,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SharpBlur
   activationDistance: 25
-  chaseSpeed: 7.48
+  chaseSpeed: 6.4
   dashTriggerDistance: 15
+  minDashDistance: 3.8
   meleeTriggerDistance: 2.5
   playerEscapeDistance: 5.5
-  dashCooldown: 3.4
+  dashCooldown: 4.8
+  initialDashDelay: 1.6
+  postMeleeDashDelay: 2
   dashDistance: 11
   dashSpeed: 31
-  pauseBetweenDashes: 0.16
+  pauseBetweenDashes: 0.42
   endSequenceRest: 0.5
   dashPunishWindow: 1.3
-  minDashes: 2
-  maxDashes: 3
+  minDashes: 1
+  maxDashes: 1
   pierceDashChance: 0.35
   meleeDamage: 10
   attack1HitDelay: 0.54
@@ -845,7 +848,7 @@ MonoBehaviour:
   bodyCollisionRadius: 0.45
   anticipationTime: 0.26
   leadPrediction: 0.62
-  followUpDashAfterMelee: 1
+  followUpDashAfterMelee: 0
   dashDamage: 10
   hologramPrefab: {fileID: 4003337562454944380, guid: 92ec80068f9a9234ba6e3dd5d7a80d41, type: 3}
   hologramMaterial: {fileID: 2100000, guid: 70a32a940b8e3e042a142b4897bfe3f3, type: 2}

@@ -59,8 +59,8 @@ public class VFX_BossShockwave : MonoBehaviour
             lineRenderer.startWidth = 0.35f;
             lineRenderer.endWidth = 0.35f;
 
-            Material mat = new Material(Shader.Find("Sprites/Default"));
-            lineRenderer.material = mat;
+            Material mat = ToxicSmokeZone.GetSharedSpritesDefaultMaterial();
+            if (mat != null) lineRenderer.sharedMaterial = mat;
         }
 
         if (impactLight == null)

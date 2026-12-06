@@ -18,6 +18,7 @@ public class BossAoEShockwave : MonoBehaviour
     public Color shockwaveColor = new Color(0.75f, 0.25f, 1.00f, 0.90f); // Roxo Místico
     public Color innerGlowColor = new Color(0.20f, 0.85f, 1.00f, 0.90f); // Ciano Brilhante
     public float duration = 0.65f;
+    private static readonly Collider[] sharedOverlapBuf = new Collider[24];
 
     public static void TriggerBossExplosion(Vector3 centerPosition, float radius = 6.0f, int damage = 35, float pushForce = 5.0f)
     {
@@ -38,26 +39,43 @@ public class BossAoEShockwave : MonoBehaviour
 
     private IEnumerator BlastRoutine()
     {
-        // 1. Aplica o Dano e o Knockback pesado no Player
-        Collider[] hits = Physics.OverlapSphere(transform.position, shockwaveRadius);
-        foreach (Collider hit in hits)
+        // 1. Aplica o Dano (quando > 0) e o Knockback real no Player (sem alocação de array GC!)
+        int hitCount = Physics.OverlapSphereNonAlloc(transform.position, shockwaveRadius, sharedOverlapBuf);
+        for (int i = 0; i < hitCount; i++)
         {
-            if (hit.CompareTag("Player"))
-            {
-                PlayerHealth pHealth = hit.GetComponent<PlayerHealth>();
-                if (pHealth != null)
-                {
-                    pHealth.TakeDamage(shockwaveDamage, gameObject);
-                }
+            Collider hit = sharedOverlapBuf[i];
+            if (hit == null || !hit.CompareTag("Player")) continue;
 
+            PlayerHealth pHealth = hit.GetComponent<PlayerHealth>();
+            if (pHealth == null) pHealth = hit.GetComponentInParent<PlayerHealth>();
+            bool wasInvuln = (pHealth != null && pHealth.isInvulnerable);
+
+            if (shockwaveDamage > 0 && pHealth != null)
+            {
+                pHealth.TakeDamage(shockwaveDamage, gameObject);
+            }
+
+            if (wasInvuln && shockwaveDamage > 0) continue;
+
+            Vector3 pushDir = Vector3.ProjectOnPlane(hit.transform.position - transform.position, Vector3.up);
+            if (pushDir.sqrMagnitude < 0.001f) pushDir = Vector3.forward;
+            pushDir.Normalize();
+
+            PlayerM pm = hit.GetComponent<PlayerM>();
+            if (pm == null) pm = hit.GetComponentInParent<PlayerM>();
+            if (pm != null)
+            {
+                pm.ApplyExternalKnockback(pushDir * Mathf.Max(11f, knockbackForce), 0.28f);
+            }
+            else
+            {
                 Rigidbody pRb = hit.GetComponent<Rigidbody>();
                 if (pRb != null && !pRb.isKinematic)
                 {
-                    Vector3 pushDir = (hit.transform.position - transform.position).normalized;
-                    pushDir.y = upwardForce;
-                    pRb.AddForce(pushDir * knockbackForce, ForceMode.Impulse);
+                    pRb.AddForce((pushDir + Vector3.up * upwardForce).normalized * knockbackForce, ForceMode.Impulse);
                 }
             }
+            break;
         }
 
         // 2. Luz de Flash Mística de Cristal
@@ -68,7 +86,7 @@ public class BossAoEShockwave : MonoBehaviour
         lightComp.intensity = 25f;
         lightComp.range = shockwaveRadius * 1.8f;
 
-        // 3. Cria Anéis Circulares Expansivos elegantes com LineRenderer (Sem Quads Laranjas)
+        // 3. Cria Anéis Circulares Expansivos elegantes com LineRenderer (Material compartilhado — zero vazamento!)
         int segments = 48;
         GameObject ringObj = new GameObject("CrystalShockwaveRing");
         ringObj.transform.position = transform.position + Vector3.up * 0.05f;
@@ -83,10 +101,10 @@ public class BossAoEShockwave : MonoBehaviour
         lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         lr.receiveShadows = false;
 
-        Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default");
-        Material mat = new Material(sh);
-        mat.color = shockwaveColor;
-        lr.material = mat;
+        Material sharedMat = ToxicSmokeZone.GetSharedSpritesDefaultMaterial();
+        if (sharedMat != null) lr.sharedMaterial = sharedMat;
+        lr.startColor = shockwaveColor;
+        lr.endColor = shockwaveColor;
 
         float elapsed = 0f;
         float animDuration = duration;
@@ -108,8 +126,10 @@ public class BossAoEShockwave : MonoBehaviour
 
             Color currentColor = Color.Lerp(shockwaveColor, innerGlowColor, t);
             currentColor.a = alpha;
-            lr.material.color = currentColor;
+            lr.startColor = currentColor;
+            lr.endColor = currentColor;
             lr.startWidth = Mathf.Lerp(0.5f, 0.05f, t);
+            lr.endWidth = lr.startWidth * 0.6f;
 
             if (lightComp != null)
             {

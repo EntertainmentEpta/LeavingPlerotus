@@ -31,21 +31,25 @@ public class GolemSkyStunVFX : MonoBehaviour
     private float cancelElapsed;
     private bool isLockedOn;
     private float lockFlashTimer;
-    private const float ImpactTotalDuration = 2.0f;
+    private const float ImpactTotalDuration = 4.6f;
     private const float CancelFadeDuration = 0.20f;
 
     private Transform telegraphTransform;
     private Transform guideBeamTransform;
     private Transform skyBeamCoreTransform;
     private Transform skyBeamOuterTransform;
+    private Transform impactScorchTransform;
     private GameObject activeAnticipationGlow;
 
     private Material telegraphMat;
     private Material guideBeamMat;
     private Material skyBeamCoreMat;
     private Material skyBeamOuterMat;
+    private Material impactScorchMat;
+    private Texture2D impactScorchTex;
 
     private Light centerLight;
+    private Mesh cachedQuadMesh;
 
     private readonly List<Material> ownedMaterials = new List<Material>();
     private readonly List<Mesh> ownedMeshes = new List<Mesh>();
@@ -122,6 +126,7 @@ public class GolemSkyStunVFX : MonoBehaviour
         Mesh cylinderMesh = BuildOpenCylinderMesh(CylinderSegments);
         ownedMeshes.Add(quadMesh);
         ownedMeshes.Add(cylinderMesh);
+        cachedQuadMesh = quadMesh;
 
         // 1. Notificação limpa e minimalista no chão (ZERO runas, anti-clipping, arroxeado translúcido)
         telegraphMat = CloneOrCreateTelegraphMat(cleanTelegraphTemplate, primaryColor, flashColor);
@@ -229,12 +234,86 @@ public class GolemSkyStunVFX : MonoBehaviour
             Destroy(elecVfx, 1.6f);
         }
 
+        // 5. Marca persistente de impacto / cratera energética queimada no chão (~4.4s com fade suave)
+        CreateImpactScorchMark(cachedQuadMesh);
+
         if (centerLight != null)
         {
             centerLight.color = primaryColor;
             centerLight.intensity = 5.2f;
             centerLight.range = radius * 2.5f;
         }
+    }
+
+    private void CreateImpactScorchMark(Mesh quadMesh)
+    {
+        if (impactScorchTransform != null) return;
+        Mesh useMesh = quadMesh != null ? quadMesh : BuildGroundQuadMesh();
+        if (quadMesh == null) ownedMeshes.Add(useMesh);
+
+        impactScorchTex = BuildImpactScorchTexture(128, primaryColor, flashColor);
+        Shader s = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+        impactScorchMat = new Material(s);
+        if (impactScorchMat.HasProperty("_BaseMap")) impactScorchMat.SetTexture("_BaseMap", impactScorchTex);
+        if (impactScorchMat.HasProperty("_MainTex")) impactScorchMat.SetTexture("_MainTex", impactScorchTex);
+        if (impactScorchMat.HasProperty("_Surface")) impactScorchMat.SetFloat("_Surface", 1f);
+        if (impactScorchMat.HasProperty("_Blend")) impactScorchMat.SetFloat("_Blend", 0f);
+        if (impactScorchMat.HasProperty("_SrcBlend")) impactScorchMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (impactScorchMat.HasProperty("_DstBlend")) impactScorchMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (impactScorchMat.HasProperty("_ZWrite")) impactScorchMat.SetInt("_ZWrite", 0);
+        impactScorchMat.renderQueue = 3010;
+        impactScorchMat.SetColor(PropBaseColor, new Color(1f, 1f, 1f, 0.92f));
+        impactScorchMat.SetColor(PropColor, new Color(1f, 1f, 1f, 0.92f));
+        ownedMaterials.Add(impactScorchMat);
+
+        float diameter = radius * 1.95f;
+        impactScorchTransform = CreateMeshChild("ImpactScorchMark", useMesh, impactScorchMat, new Vector3(0f, 0.06f, 0f), new Vector3(diameter, 1f, diameter));
+        impactScorchTransform.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+    }
+
+    private static Texture2D BuildImpactScorchTexture(int size, Color rimTint, Color glowTint)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color[] pixels = new Color[size * size];
+        float half = (size - 1) * 0.5f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half) / half;
+                float dy = (y - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                if (r >= 1f)
+                {
+                    pixels[y * size + x] = Color.clear;
+                    continue;
+                }
+
+                float ang = Mathf.Atan2(dy, dx);
+                // Rachaduras radiais orgânicas + borda queimada
+                float crackNoise = Mathf.Pow(Mathf.Abs(Mathf.Sin(ang * 7f + r * 4.5f) * Mathf.Cos(ang * 5f - r * 3.0f)), 0.35f);
+                float crackLine = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Sin(ang * 6f + Mathf.Sin(r * 9f) * 0.45f)) * 9f);
+                float scorchCore = Mathf.SmoothStep(0.92f, 0.15f, r) * (0.62f + 0.38f * crackNoise);
+                float glowingRing = Mathf.Exp(-Mathf.Pow((r - 0.72f) / 0.11f, 2f)) * 0.75f;
+                float innerEmber = Mathf.Exp(-Mathf.Pow(r / 0.32f, 2f)) * 0.65f;
+                float crackGlow = crackLine * Mathf.SmoothStep(0.95f, 0.25f, r) * 0.70f;
+
+                Color darkBurn = new Color(0.08f, 0.03f, 0.14f, 1f);
+                Color col = Color.Lerp(darkBurn, rimTint, Mathf.Clamp01(glowingRing + crackGlow * 0.8f));
+                col = Color.Lerp(col, glowTint, Mathf.Clamp01(innerEmber * 0.65f + crackGlow * 0.5f));
+                float alpha = Mathf.Clamp01(scorchCore * 0.68f + glowingRing * 0.55f + crackGlow * 0.45f) * Mathf.SmoothStep(1f, 0.80f, r);
+                col.a = alpha;
+                pixels[y * size + x] = col;
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply(false, true);
+        return tex;
     }
 
     public void CancelAnticipation()
@@ -373,6 +452,17 @@ public class GolemSkyStunVFX : MonoBehaviour
         // Telegraph some suavemente após o impacto
         float telFade = 1f - Mathf.Clamp01(phaseElapsed / 0.24f);
         SetShaderFloat(telegraphMat, PropAlpha, telFade * 0.60f);
+
+        // Marca queimada/cratera no chão permanece visível ~2.1s e dissipa suavemente até o fim
+        if (impactScorchMat != null)
+        {
+            float scorchAlpha = phaseElapsed < 2.1f
+                ? 0.90f
+                : Mathf.Lerp(0.90f, 0f, Mathf.Clamp01((phaseElapsed - 2.1f) / (ImpactTotalDuration - 2.1f)));
+            Color sc = new Color(1f, 1f, 1f, scorchAlpha);
+            if (impactScorchMat.HasProperty(PropBaseColor)) impactScorchMat.SetColor(PropBaseColor, sc);
+            if (impactScorchMat.HasProperty(PropColor)) impactScorchMat.SetColor(PropColor, sc);
+        }
 
         // Luz decai limpo
         if (centerLight != null)
@@ -574,6 +664,12 @@ public class GolemSkyStunVFX : MonoBehaviour
         for (int i = 0; i < ownedMeshes.Count; i++)
             if (ownedMeshes[i] != null) Destroy(ownedMeshes[i]);
         ownedMeshes.Clear();
+
+        if (impactScorchTex != null)
+        {
+            Destroy(impactScorchTex);
+            impactScorchTex = null;
+        }
     }
 }
 

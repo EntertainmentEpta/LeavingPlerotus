@@ -257,10 +257,10 @@ MonoBehaviour:
   healthBarSlider: {fileID: 0}
   normalColor: {r: 1, g: 0, b: 0, a: 1}
   buffedColor: {r: 0, g: 1, b: 1, a: 1}
-  projectileResistance: 0
-  knockbackResistance: 0
-  floatingDamageTextPrefab: {fileID: 0}
-  textOffset: {x: 0, y: 2, z: 0}
+  projectileResistance: 0.25
+  knockbackResistance: 0.95
+  floatingDamageTextPrefab: {fileID: 119183615461286708, guid: e1f50e2f4933445c94ed847caa8c7a3c, type: 3}
+  textOffset: {x: 0, y: 3.4, z: 0}
   hitColor: {r: 1, g: 0, b: 0, a: 1}
   hitFlashTime: 0.2
   isInvulnerable: 0
@@ -295,7 +295,7 @@ MonoBehaviour:
   - bossUpAttack
   acidSpitDamage: 20
   thornVolleyDamage: 15
-  acidSpitProjectilePrefab: {fileID: 0}
+  acidSpitProjectilePrefab: {fileID: 1938004916827296771, guid: cfdd103dc750f7d4ab786840aa214b55, type: 3}
   thornVolleyProjectilePrefab: {fileID: 0}
   phase3ProjectileSpawnPoint: {fileID: 0}
   spellAttackTriggers:
@@ -316,14 +316,14 @@ MonoBehaviour:
   attackTiltAngle: 0
   tiltSmoothSpeed: 12
   stunMarkerPrefab: {fileID: 0}
-  stunBeamPrefab: {fileID: 0}
+  stunBeamPrefab: {fileID: 3156189663886257779, guid: 7eb942f03da6e7241af7035e7d2a0fa9, type: 3}
   wideSpinhoPrefab: {fileID: 7936005269762645577, guid: 04a5f360bf41f5e48a96dcd756facd86, type: 3}
   wideSpikeDamage: 45
   spikeShatterVFXPrefab: {fileID: 0}
-  acidPuddlePrefabForSpit: {fileID: 0}
-  acidSpitAnimTrigger: SimpleCast
-  acidSpitTelegraphDuration: 0.8
-  acidSpitCooldown: 9
+  acidPuddlePrefabForSpit: {fileID: 7445730668720387329, guid: ae0c23bf7354a5f45b55b132be0db1ac, type: 3}
+  acidSpitAnimTrigger: AcidSpit
+  acidSpitTelegraphDuration: 0.75
+  acidSpitCooldown: 7.5
   acidSpitForce: 15
   acidSpitMinRange: 4.5
   acidSpitMaxRange: 12
@@ -334,15 +334,16 @@ MonoBehaviour:
   footSpawnPoint: {fileID: 0}
   powerUpImpactFrameSpeed: 1
   enableSharpBlurTeleport: 1
-  teleportChance: 80
-  teleportAnticipationTime: 0.25
-  teleportDistanceOffset: 3
-  teleportLeadPrediction: 0.5
-  teleportHologramPrefab: {fileID: 0}
-  teleportHologramMaterial: {fileID: 0}
-  teleportHologramAlpha: 0.6
+  teleportChance: 55
+  teleportCooldown: 4.8
+  teleportAnticipationTime: 0.36
+  teleportDistanceOffset: 2.4
+  teleportLeadPrediction: 0.65
+  teleportHologramPrefab: {fileID: 1258064613688482443, guid: fdda80a1493e3ca4aa09d6d02bb23c9a, type: 3}
+  teleportHologramMaterial: {fileID: 2100000, guid: 70a32a940b8e3e042a142b4897bfe3f3, type: 2}
+  teleportHologramAlpha: 0.68
   bossHealthBarPrefab: {fileID: 1715828090872878114, guid: 8573b314ece098040b44500ed0e678f9, type: 3}
-  useRootMotion: 1
+  useRootMotion: 0
   bossAudioSource: {fileID: 0}
   bossAudioMasterVolume: 1
   stompSound: {fileID: 8300000, guid: 7d5bba17551a07f418a9f30267d45a5c, type: 3}
@@ -368,9 +369,10 @@ MonoBehaviour:
   lastMeleeHitPlayerTime: -10
   bossAudio: {fileID: 0}
   isExecutingCombo: 0
-  maxPoise: 100
-  currentPoise: 100
-  poiseRegenRate: 12
+  maxPoise: 650
+  currentPoise: 650
+  poiseRegenRate: 18
+  poiseRegenDelay: 4
   turnSmoothSpeed: 8.5
   trackingCutoffWindow: 0.4
   defaultHitstopDuration: 0.06
@@ -459,8 +461,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c74faec359655c445aeae7fb755382b9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BossPhase3Modifiers
-  speedMultiplier: 1.4
-  attackCooldownMultiplier: 0.5
+  speedMultiplier: 1.15
+  attackCooldownMultiplier: 0.75
   showDebugLog: 1
 --- !u!114 &-1991061182138122264
 MonoBehaviour:
@@ -489,9 +491,10 @@ MonoBehaviour:
   spawnIndicatorDelay: 0
   spawnDepth: 3
   emergeTime: 0.6
-  enablePostPrisonSpawn: 1
-  enableThresholdSpawn: 1
-  enableCounterAttackSpawn: 1
+  enableMobSpawning: 0
+  enablePostPrisonSpawn: 0
+  enableThresholdSpawn: 0
+  enableCounterAttackSpawn: 0
 --- !u!136 &3900001590433597433
 CapsuleCollider:
   m_ObjectHideFlags: 0

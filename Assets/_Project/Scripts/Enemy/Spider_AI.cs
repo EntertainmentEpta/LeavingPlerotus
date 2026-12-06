@@ -27,44 +27,48 @@ public class Spider_AI : MonoBehaviour
 
     [Header("Movimento")]
     [Tooltip("Velocidade de movimentação em direção ao player.")]
-    public float moveSpeed = 6.2f;
+    public float moveSpeed = 4.6f;
     [Tooltip("Velocidade de rotação para olhar o player.")]
-    public float rotationSpeed = 12f;
+    public float rotationSpeed = 10f;
 
-    [Header("Ataque (Dash Rente ao Chão)")]
-    [Tooltip("Velocidade horizontal do dash de ataque.")]
-    public float leapForce = 16f;
-    [Tooltip("Elevação vertical (0 = totalmente rente ao chão).")]
+    [Header("Ataque (Pulo Longo e Telegrafado)")]
+    [Tooltip("Velocidade horizontal da investida aérea.")]
+    public float leapForce = 13.5f;
+    [Tooltip("Altura máxima do arco parabólico do pulo no ar (metros).")]
+    public float leapArcHeight = 2.1f;
+    [Tooltip("Tempo de preparação/mira travada antes de saltar (permite o player ler e desviar).")]
+    public float leapWindupDuration = 0.34f;
+    [Tooltip("Elevação vertical legada (mantida para compatibilidade de serialização).")]
     public float leapUpForce = 0f;
-    [Tooltip("Distância para iniciar o dash de ataque.")]
-    public float leapRange = 6f;
+    [Tooltip("Distância para iniciar o pulo de ataque.")]
+    public float leapRange = 7.5f;
     [Tooltip("Cooldown entre ataques.")]
-    public float leapCooldown = 1.8f;
-    [Tooltip("Dano causado pelo dash.")]
+    public float leapCooldown = 2.4f;
+    [Tooltip("Dano causado pelo pulo.")]
     public int leapDamage = 12;
-    [Tooltip("Raio da hitbox durante o dash.")]
+    [Tooltip("Raio da hitbox durante o pulo.")]
     public float leapHitRadius = 1.45f;
-    [Tooltip("Duração do dash para frente em segundos.")]
-    public float leapDuration = 0.24f;
-    [Tooltip("Pequena pausa de recuperação ao concluir o dash.")]
-    public float leapLandingDuration = 0.10f;
+    [Tooltip("Duração no ar do pulo para frente em segundos.")]
+    public float leapDuration = 0.50f;
+    [Tooltip("Pausa de recuperação ao pousar antes de voltar a agir.")]
+    public float leapLandingDuration = 0.35f;
 
-    [Header("Variação Elite — Dash Triplo")]
-    [Tooltip("Quantidade de dashes consecutivos quando a Aranha é Elite.")]
-    public int eliteLeapCount = 3;
-    [Tooltip("Intervalo curto entre cada dash do Elite.")]
-    public float elitePauseBetweenLeaps = 0.16f;
+    [Header("Variação Elite — Pulo Duplo")]
+    [Tooltip("Quantidade de pulos consecutivos quando a Aranha é Elite.")]
+    public int eliteLeapCount = 2;
+    [Tooltip("Intervalo entre cada pulo do Elite.")]
+    public float elitePauseBetweenLeaps = 0.30f;
 
     [Header("Recuo Característico (Retreat)")]
-    [Tooltip("Chance de recuar após o dash (ao acertar o player, sempre recua!).")]
+    [Tooltip("Chance de recuar após o ataque.")]
     [Range(0f, 1f)]
-    public float retreatChance = 0.9f;
-    [Tooltip("Velocidade do dash de recuo rente ao chão.")]
-    public float retreatForce = 12f;
-    [Tooltip("Duração do recuo rápido.")]
-    public float retreatDuration = 0.26f;
+    public float retreatChance = 0.55f;
+    [Tooltip("Velocidade do recuo rente ao chão.")]
+    public float retreatForce = 8.5f;
+    [Tooltip("Duração do recuo.")]
+    public float retreatDuration = 0.28f;
     [Tooltip("Cooldown mínimo entre recuos.")]
-    public float retreatCooldown = 1.0f;
+    public float retreatCooldown = 2.0f;
 
     [Header("Áudio — Movimentação (Passos)")]
     public AudioClip[] walkingSounds;
@@ -89,6 +93,7 @@ public class Spider_AI : MonoBehaviour
     public float dieSoundVolume = 0.8f;
 
     // ── Estados ─────────────────────────────────────────────────────
+    private bool isWindingUpLeap = false;
     private bool isLeaping = false;
     private bool isRetreating = false;
     private float leapTimer = 0f;
@@ -105,6 +110,7 @@ public class Spider_AI : MonoBehaviour
 
     private Coroutine activeAttackRoutine;
 
+    public bool IsWindingUpLeap => isWindingUpLeap;
     public bool IsLeaping => isLeaping;
     public bool IsRetreating => isRetreating;
     private bool IsElite => health != null && health.isElite;
@@ -158,6 +164,7 @@ public class Spider_AI : MonoBehaviour
             StopCoroutine(activeAttackRoutine);
             activeAttackRoutine = null;
         }
+        isWindingUpLeap = false;
         isLeaping = false;
         isRetreating = false;
         if (dashVFX != null) dashVFX.ForceClearTrail();
@@ -215,7 +222,7 @@ public class Spider_AI : MonoBehaviour
             return;
         }
 
-        if (isLeaping || isRetreating) return;
+        if (isWindingUpLeap || isLeaping || isRetreating) return;
 
         UpdateNavPath();
         HandleRotation();
@@ -230,7 +237,7 @@ public class Spider_AI : MonoBehaviour
             return;
         }
 
-        if (!isActivated || isLeaping || isRetreating) return;
+        if (!isActivated || isWindingUpLeap || isLeaping || isRetreating) return;
 
         HandleMovement();
         HandleWalkingSound();
@@ -300,8 +307,7 @@ public class Spider_AI : MonoBehaviour
         if (distToPlayer > leapRange * 0.90f)
         {
             Vector3 direction = ComputeChaseDirection();
-            Vector3 targetVelocity = direction * moveSpeed;
-            rb.linearVelocity = new Vector3(targetVelocity.x, rb.linearVelocity.y, targetVelocity.z);
+            rb.linearVelocity = ComputeGroundAlignedVelocity(direction, moveSpeed, maxUpwardSpeed: 2.2f);
         }
         else
         {
@@ -332,9 +338,40 @@ public class Spider_AI : MonoBehaviour
         {
             if (IsDead() || playerTransform == null) { CleanupActiveAttack(); yield break; }
 
+            // ── 1. PREPARAÇÃO / LOCK-ON TELEGRÁFICO (agacha, mira no player e trava a direção) ──
+            isWindingUpLeap = true;
+            rb.linearVelocity = new Vector3(0f, Mathf.Min(rb.linearVelocity.y, 0f), 0f);
+
             Vector3 dashDir = GetDirectionToPlayerFlat();
+            float windupDur = Mathf.Max(0.15f, dashIdx == 0 ? leapWindupDuration : leapWindupDuration * 0.72f);
+            float trackCutoff = windupDur * 0.65f;
+            float windupElapsed = 0f;
+
+            while (windupElapsed < windupDur)
+            {
+                if (IsDead() || playerTransform == null) { CleanupActiveAttack(); yield break; }
+
+                // Acompanha o player nos primeiros 65% do windup e depois TRAVA a direção para permitir esquiva justa
+                if (windupElapsed < trackCutoff)
+                {
+                    dashDir = GetDirectionToPlayerFlat();
+                }
+
+                if (dashDir.sqrMagnitude > 0.001f)
+                {
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dashDir), Time.deltaTime * 16f);
+                }
+
+                rb.linearVelocity = new Vector3(0f, Mathf.Min(rb.linearVelocity.y, 0f), 0f);
+                windupElapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            isWindingUpLeap = false;
+            if (dashDir.sqrMagnitude < 0.001f) dashDir = transform.forward;
             transform.rotation = Quaternion.LookRotation(dashDir);
 
+            // ── 2. INVESTIDA AÉREA LONGA EM ARCO PARABÓLICO (LEAP) ──
             isLeaping = true;
             hasHitThisLeap = false;
 
@@ -346,36 +383,51 @@ public class Spider_AI : MonoBehaviour
 
             PlayDashSound();
 
-            float dur = Mathf.Max(0.14f, leapDuration);
-            float dashSpeed = leapForce;
+            float dur = Mathf.Max(0.32f, leapDuration);
+            float horizSpeed = leapForce;
+            float arcH = Mathf.Max(0.8f, leapArcHeight);
+            float launchY = transform.position.y;
             int ghostCount = (dashVFX != null) ? Mathf.Clamp(dashVFX.afterImageCount, 2, 4) : 3;
             float ghostInterval = dur / (ghostCount + 1);
             float nextGhostTime = ghostInterval;
             int obstacleMask = (1 << 0) | (1 << 3);
-            bool hasNav = NavMesh.SamplePosition(transform.position, out _, 3f, NavMesh.AllAreas);
+            bool hasNav = NavMesh.SamplePosition(transform.position, out _, 3.5f, NavMesh.AllAreas);
+            bool hitWallMidAir = false;
 
             float elapsed = 0f;
             while (elapsed < dur)
             {
                 if (IsDead()) { CleanupActiveAttack(); yield break; }
 
-                // Para o dash antes de atravessar parede ou cair de borda
+                float dt = Time.fixedDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+
+                // Checa parede real e chão seguro à frente antes de avançar horizontalmente
                 Vector3 ahead = transform.position + dashDir * 0.95f;
-                bool wallAhead = Physics.SphereCast(transform.position + Vector3.up * 0.6f, 0.45f, dashDir, out _, 0.85f, obstacleMask, QueryTriggerInteraction.Ignore);
-                bool floorAhead = Physics.Raycast(ahead + Vector3.up * 2.0f, Vector3.down, 6f, obstacleMask, QueryTriggerInteraction.Ignore);
-                bool navAhead = !hasNav || NavMesh.SamplePosition(ahead, out _, 1.0f, NavMesh.AllAreas);
+                bool wallAhead = HasRealWallAhead(dashDir, 0.95f, obstacleMask);
+                bool safeGround = HasSafeGroundAhead(ahead, hasNav, 2.2f);
 
-                if (wallAhead || !floorAhead || !navAhead)
-                    break;
+                if (wallAhead || !safeGround)
+                {
+                    hitWallMidAir = true;
+                }
 
-                // Dash veloz e rente ao chão (sem pulo alto no ar!)
-                float speedCurve = Mathf.Lerp(1.15f, 0.65f, elapsed / dur);
-                rb.linearVelocity = new Vector3(dashDir.x * dashSpeed * speedCurve, Mathf.Min(rb.linearVelocity.y, 0f), dashDir.z * dashSpeed * speedCurve);
+                // Velocidade horizontal comprometida para frente (desacelera suavemente no pouso)
+                float speedCurve = hitWallMidAir ? 0f : Mathf.Lerp(1.12f, 0.72f, t);
+                // Arco parabólico real no eixo Y: sobe na primeira metade, plana no topo e desce na segunda metade
+                float verticalVel = (4f * arcH / dur) * (1f - 2f * t);
 
-                // Verifica mordida no player — ao acertar, encerra o avanço para já engatar o Retreat sem travar!
+                rb.linearVelocity = new Vector3(
+                    dashDir.x * horizSpeed * speedCurve,
+                    verticalVel,
+                    dashDir.z * horizSpeed * speedCurve
+                );
+
+                // Verifica impacto no player durante a investida
                 if (!hasHitThisLeap)
                 {
-                    Collider[] hits = Physics.OverlapSphere(transform.position, leapHitRadius);
+                    Vector3 hitCenter = new Vector3(transform.position.x, Mathf.Min(transform.position.y, launchY + 1.0f), transform.position.z);
+                    Collider[] hits = Physics.OverlapSphere(hitCenter, leapHitRadius);
                     for (int i = 0; i < hits.Length; i++)
                     {
                         Collider hit = hits[i];
@@ -391,10 +443,6 @@ public class Spider_AI : MonoBehaviour
                             break;
                         }
                     }
-
-                    // No ataque normal (ou último dash do Elite), assim que morde já corta pra engatar o recuo ágil!
-                    if (hasHitThisLeap && dashIdx == totalDashes - 1)
-                        break;
                 }
 
                 if (dashVFX != null && elapsed >= nextGhostTime)
@@ -403,35 +451,37 @@ public class Spider_AI : MonoBehaviour
                     nextGhostTime += ghostInterval;
                 }
 
-                elapsed += Time.deltaTime;
-                yield return null;
+                elapsed += dt;
+                yield return new WaitForFixedUpdate();
             }
 
             if (dashVFX != null) dashVFX.StopDashEffect();
-            rb.linearVelocity = new Vector3(0f, Mathf.Min(rb.linearVelocity.y, 0f), 0f);
+            rb.linearVelocity = new Vector3(0f, Mathf.Min(rb.linearVelocity.y, -2.5f), 0f);
             isLeaping = false;
 
+            // ── 3. RECUPERAÇÃO NO POUSO ──
             if (dashIdx < totalDashes - 1)
             {
-                // Pequeno giro pro player antes do próximo dash do Elite
                 float pElapsed = 0f;
-                float pause = Mathf.Max(0.10f, elitePauseBetweenLeaps);
+                float pause = Mathf.Max(0.20f, elitePauseBetweenLeaps);
                 while (pElapsed < pause)
                 {
                     if (IsDead() || playerTransform == null) { CleanupActiveAttack(); yield break; }
                     Vector3 aim = GetDirectionToPlayerFlat();
-                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(aim), Time.deltaTime * 18f);
+                    if (aim.sqrMagnitude > 0.001f)
+                        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(aim), Time.deltaTime * 12f);
+                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
                     pElapsed += Time.deltaTime;
                     yield return null;
                 }
             }
-            else if (!anyHit && leapLandingDuration > 0.01f)
+            else if (leapLandingDuration > 0.01f)
             {
                 yield return new WaitForSeconds(leapLandingDuration);
             }
         }
 
-        // ── RECUO CARACTERÍSTICO (Retreat): marca registrada da Aranha! ─
+        // ── RECUO CARACTERÍSTICO (Retreat mais calmo e previsível) ─
         bool shouldRetreat = !IsDead() && retreatTimer <= 0f && (anyHit || Random.value < retreatChance);
         if (shouldRetreat)
         {
@@ -475,16 +525,15 @@ public class Spider_AI : MonoBehaviour
             if (IsDead()) { CleanupActiveAttack(); yield break; }
 
             Vector3 ahead = transform.position + chosenDir * 0.9f;
-            bool wallAhead = Physics.SphereCast(transform.position + Vector3.up * 0.6f, 0.45f, chosenDir, out _, 0.8f, obstacleMask, QueryTriggerInteraction.Ignore);
-            bool floorAhead = Physics.Raycast(ahead + Vector3.up * 2.0f, Vector3.down, 6f, obstacleMask, QueryTriggerInteraction.Ignore);
-            bool navAhead = !hasNav || NavMesh.SamplePosition(ahead, out _, 1.0f, NavMesh.AllAreas);
+            bool wallAhead = HasRealWallAhead(chosenDir, 0.8f, obstacleMask);
+            bool safeGround = HasSafeGroundAhead(ahead, hasNav, 1.8f);
 
-            if (wallAhead || !floorAhead || !navAhead)
+            if (wallAhead || !safeGround)
                 break;
 
-            // Deslize rápido de recuo rente ao chão com desaceleração natural no final
+            // Deslize rápido de recuo acompanhando o relevo do chão com desaceleração natural no final
             float speedCurve = Mathf.Lerp(1.2f, 0.45f, elapsed / dur);
-            rb.linearVelocity = new Vector3(chosenDir.x * retreatForce * speedCurve, Mathf.Min(rb.linearVelocity.y, 0f), chosenDir.z * retreatForce * speedCurve);
+            rb.linearVelocity = ComputeGroundAlignedVelocity(chosenDir, retreatForce * speedCurve, maxUpwardSpeed: 2.8f);
 
             // Mantém o olhar/presas travados no player enquanto recua de costas!
             Vector3 facePlayer = GetDirectionToPlayerFlat();
@@ -522,16 +571,95 @@ public class Spider_AI : MonoBehaviour
             if (dir.sqrMagnitude < 0.001f) continue;
             dir.Normalize();
 
-            bool wallBlocked = Physics.SphereCast(transform.position + Vector3.up * 0.6f, 0.45f, dir, out _, 2.4f, obstacleMask, QueryTriggerInteraction.Ignore);
-            Vector3 probe = transform.position + dir * 2.2f;
-            bool floorOk = Physics.Raycast(probe + Vector3.up * 2.0f, Vector3.down, 6f, obstacleMask, QueryTriggerInteraction.Ignore);
-            bool navOk = !hasNav || NavMesh.SamplePosition(probe, out _, 1.0f, NavMesh.AllAreas);
+            bool wallBlocked = HasRealWallAhead(dir, 2.2f, obstacleMask);
+            Vector3 probe = transform.position + dir * 2.0f;
+            bool safeGround = HasSafeGroundAhead(probe, hasNav, 1.8f);
 
-            if (!wallBlocked && floorOk && navOk)
+            if (!wallBlocked && safeGround)
                 return dir;
         }
 
         return Vector3.zero;
+    }
+
+    private bool IsOwnOrActorCollider(Collider col)
+    {
+        if (col == null || col.isTrigger) return true;
+        if (col.transform.IsChildOf(transform) || transform.IsChildOf(col.transform)) return true;
+        if (col.CompareTag("Player") || col.GetComponentInParent<PlayerHealth>() != null) return true;
+        if (col.GetComponentInParent<DummyHealth>() != null || col.GetComponentInParent<ShardSwarmHealth>() != null) return true;
+        return false;
+    }
+
+    private bool HasRealWallAhead(Vector3 flatDir, float distance, int obstacleMask)
+    {
+        Vector3 origin = transform.position + Vector3.up * 0.75f;
+        RaycastHit[] hits = Physics.SphereCastAll(origin, 0.30f, flatDir, distance, obstacleMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            RaycastHit hit = hits[i];
+            if (IsOwnOrActorCollider(hit.collider)) continue;
+            // Superfícies de piso ou rampas suaves não são paredes
+            if (hit.normal.y > 0.45f) continue;
+            return true;
+        }
+        return false;
+    }
+
+    private bool HasSafeGroundAhead(Vector3 probePos, bool hasNav, float navTolerance)
+    {
+        bool floorAhead = false;
+        RaycastHit[] floorHits = Physics.RaycastAll(probePos + Vector3.up * 3.0f, Vector3.down, 12f, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < floorHits.Length; i++)
+        {
+            RaycastHit hit = floorHits[i];
+            if (IsOwnOrActorCollider(hit.collider)) continue;
+            if (hit.normal.y > 0.30f)
+            {
+                floorAhead = true;
+                break;
+            }
+        }
+
+        if (!floorAhead) return false;
+        if (!hasNav) return true;
+        return NavMesh.SamplePosition(probePos, out _, navTolerance, NavMesh.AllAreas);
+    }
+
+    private Vector3 ComputeGroundAlignedVelocity(Vector3 flatDir, float horizontalSpeed, float maxUpwardSpeed)
+    {
+        Vector3 desiredVel = new Vector3(flatDir.x * horizontalSpeed, rb.linearVelocity.y, flatDir.z * horizontalSpeed);
+
+        RaycastHit[] groundHits = Physics.RaycastAll(transform.position + Vector3.up * 0.6f, Vector3.down, 2.2f, ~0, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        Vector3 groundNormal = Vector3.up;
+        bool foundGround = false;
+
+        for (int i = 0; i < groundHits.Length; i++)
+        {
+            RaycastHit hit = groundHits[i];
+            if (IsOwnOrActorCollider(hit.collider)) continue;
+            if (hit.normal.y > 0.45f && hit.distance < bestDist)
+            {
+                bestDist = hit.distance;
+                groundNormal = hit.normal;
+                foundGround = true;
+            }
+        }
+
+        if (foundGround)
+        {
+            Vector3 slopeDir = Vector3.ProjectOnPlane(flatDir, groundNormal);
+            if (slopeDir.sqrMagnitude > 0.0001f)
+            {
+                slopeDir.Normalize();
+                Vector3 projected = slopeDir * horizontalSpeed;
+                float clampedY = Mathf.Clamp(projected.y, Mathf.Min(rb.linearVelocity.y, -0.5f), maxUpwardSpeed);
+                desiredVel = new Vector3(projected.x, clampedY, projected.z);
+            }
+        }
+
+        return desiredVel;
     }
 
     // ── Crystal Tuner Buff ──────────────────────────────────────────

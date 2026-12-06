@@ -108,6 +108,8 @@ public class BossAudio : MonoBehaviour
     private void HandleFootsteps()
     {
         if (bossController == null || bossController.IsDead || bossController.IsStunned) return;
+        // Evita passos duplicados quando o próprio BossController já possui clip de passo conectado
+        if (bossController.walkSound != null || (bossController.walkSounds != null && bossController.walkSounds.Length > 0)) return;
 
         // Se estiver executando animação de ataque corpo a corpo, pausa os passos
         if (bossController.isAttacking) return;
@@ -222,6 +224,9 @@ public class BossAudio : MonoBehaviour
     // =========================================================================
     private void OnBossDamageTaken(int damage, GameObject source)
     {
+        // Evita som de hit duplicado quando o BossController já tem hitSound configurado
+        if (bossController != null && (bossController.hitSound != null || (bossController.hitSounds != null && bossController.hitSounds.Length > 0))) return;
+
         // Evita sobreposição de hits em caso de multi-ticks em menos de 0.15s
         if (Time.time - lastHitSoundTime < 0.15f) return;
         lastHitSoundTime = Time.time;

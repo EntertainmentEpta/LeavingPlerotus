@@ -136,15 +136,18 @@ public class AcidPuddleSpawner : MonoBehaviour
     }
 
     // Spawn-on-demand para o projétil ácido do boss — ignora o loop temporizado.
-    public void SpawnAtPosition(Vector3 worldPos)
+    public AcidPuddle SpawnAtPosition(Vector3 worldPos)
     {
-        if (acidPuddlePrefab == null) return;
-        if (AcidPuddle.ActiveCount >= maxSimultaneousPuddles) return;
+        if (acidPuddlePrefab == null) return null;
+        if (AcidPuddle.ActiveCount >= maxSimultaneousPuddles) return null;
 
-        Instantiate(acidPuddlePrefab, worldPos, Quaternion.identity);
+        GameObject go = Instantiate(acidPuddlePrefab, worldPos, Quaternion.identity);
+        AcidPuddle puddle = go != null ? go.GetComponentInChildren<AcidPuddle>() : null;
 
         if (showDebugLog)
             Debug.Log($"[AcidPuddleSpawner] SpawnAtPosition em {worldPos} | Ativas: {AcidPuddle.ActiveCount + 1}/{maxSimultaneousPuddles}");
+
+        return puddle;
     }
 
     // ── Coroutine ─────────────────────────────────────────────────────────────

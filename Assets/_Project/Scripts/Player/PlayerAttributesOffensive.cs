@@ -68,6 +68,117 @@ public class PlayerAttributesOffensive : MonoBehaviour
     [Tooltip("Percentual de slow aplicado aos inimigos ao atacar (0-1)")]
     public float slowOnHit = 0f;
 
+    [Header("Simulação de Build Forte (Playtest do Boss)")]
+    [Tooltip("Simula um player de fim de run chegando ao Boss (desmarque ou aperte F9 em Play Mode para alternar para stats base).")]
+    public bool simularBuildBossPlaytest = true;
+    public KeyCode toggleBossPlaytestKey = KeyCode.F9;
+    private bool bossPlaytestApplied = false;
+
+    private void Start()
+    {
+        if (simularBuildBossPlaytest)
+        {
+            AplicarBuildSimuladaBoss();
+        }
+    }
+
+    private void Update()
+    {
+        if (Input.GetKeyDown(toggleBossPlaytestKey))
+        {
+            if (bossPlaytestApplied)
+            {
+                RemoverBuildSimuladaBoss();
+            }
+            else
+            {
+                AplicarBuildSimuladaBoss();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Aplica atributos realistas de um jogador que percorreu a run e chegou ao Boss com melhorias.
+    /// </summary>
+    public void AplicarBuildSimuladaBoss()
+    {
+        if (bossPlaytestApplied) return;
+        bossPlaytestApplied = true;
+        simularBuildBossPlaytest = true;
+
+        // Ofensivos (build realista de 3º andar / chegada no Boss)
+        baseDamageMultiplier = 2.00f;   // +100% Dano Base (Machado: ~80/90/110/110)
+        attackSpeedMelee = 1.30f;       // +30% Vel. Ataque (cap do jogo é 1.60x)
+        critChance = 25.0f;             // 25% Crítico (cap é 50%)
+        critMultiplier = 1.85f;         // 1.85x Dano Crítico
+        weaponRangeMelee = 1.15f;       // +15% Alcance Melee
+
+        // Defensivos & Mobilidade
+        PlayerAttributesDefensive def = GetComponent<PlayerAttributesDefensive>();
+        if (def == null) def = GetComponentInParent<PlayerAttributesDefensive>();
+        if (def == null) def = GetComponentInChildren<PlayerAttributesDefensive>();
+        if (def != null)
+        {
+            def.damageNegation = 20f;           // -20% dano recebido
+            def.speedMultiplier = 1.15f;        // +15% velocidade de movimento
+            def.dashCooldownMultiplier = 0.80f; // -20% cooldown do Dash
+            def.dashCounts = 3;                 // 3 cargas de Dash
+            def.armorRegen = 1.35f;             // +35% regeneração de armadura
+        }
+
+        PlayerHealth ph = GetComponent<PlayerHealth>();
+        if (ph == null) ph = GetComponentInParent<PlayerHealth>();
+        if (ph == null) ph = GetComponentInChildren<PlayerHealth>();
+        if (ph != null)
+        {
+            ph.ModifyAttribute("maxhealth", 60f, false); // 100 -> 160 HP
+            ph.ModifyAttribute("maxarmor", 40f, false);  // 60 -> 100 Armadura
+        }
+
+        DashM dash = GetComponent<DashM>();
+        if (dash == null) dash = GetComponentInParent<DashM>();
+        if (dash == null) dash = GetComponentInChildren<DashM>();
+        if (dash != null && dash.maxDashes < 3)
+        {
+            dash.maxDashes = 3;
+        }
+
+        Debug.Log("🔥 [BOSS PLAYTEST BUILD ATIVA] 2.0x Dano | 1.30x Vel.Ataque | 25% Crit (1.85x) | +60 HP | +40 Armadura | 20% Redução Dano | 3 Dashes (-20% CD) | Aperte F9 para alternar!");
+    }
+
+    /// <summary>
+    /// Restaura os atributos base originais do jogador.
+    /// </summary>
+    public void RemoverBuildSimuladaBoss()
+    {
+        if (!bossPlaytestApplied) return;
+        bossPlaytestApplied = false;
+        simularBuildBossPlaytest = false;
+
+        ResetToDefaults();
+
+        PlayerAttributesDefensive def = GetComponent<PlayerAttributesDefensive>();
+        if (def == null) def = GetComponentInParent<PlayerAttributesDefensive>();
+        if (def == null) def = GetComponentInChildren<PlayerAttributesDefensive>();
+        if (def != null) def.ResetToDefaults();
+
+        PlayerHealth ph = GetComponent<PlayerHealth>();
+        if (ph == null) ph = GetComponentInParent<PlayerHealth>();
+        if (ph == null) ph = GetComponentInChildren<PlayerHealth>();
+        if (ph != null)
+        {
+            ph.ModifyAttribute("maxhealth", -60f, false);
+            ph.ModifyAttribute("maxarmor", -40f, false);
+        }
+
+        DashM dash = GetComponent<DashM>();
+        if (dash == null) dash = GetComponentInParent<DashM>();
+        if (dash == null) dash = GetComponentInChildren<DashM>();
+        if (dash != null) dash.maxDashes = 2;
+
+        Debug.Log("🧊 [BOSS PLAYTEST BUILD DESATIVADA] Atributos base restaurados. Aperte F9 para reativar.");
+    }
+
     /// <summary>
     /// Modifica um atributo pelo nome.
     /// </summary>

@@ -31,12 +31,26 @@ public class PlayerM : MonoBehaviour
     public float hitboxAnimSpeed = 1f;
 
     [Header("Subida de Degraus e Raízes (Step Offset)")]
-    [Tooltip("Altura máxima de degraus, raízes e pequenas elevações de piso que o player sobe suavemente.")]
-    public float maxStepHeight = 0.35f;
+    [Tooltip("Altura máxima de degraus reais e pequenas juntas de piso que o player sobe suavemente.")]
+    public float maxStepHeight = 0.18f;
     [Tooltip("Distância à frente do pé para checagem de degraus.")]
-    public float stepCheckDistance = 0.45f;
+    public float stepCheckDistance = 0.42f;
     [Tooltip("Velocidade de subida suave sobre o degrau.")]
-    public float stepSmoothSpeed = 8f;
+    public float stepSmoothSpeed = 6f;
+
+    [Header("Física Anti-Catapulta & Ancoragem no Chão")]
+    [Tooltip("Força vertical para baixo aplicada quando o player está no piso para evitar saltitar/flutuar em desníveis.")]
+    public float groundStickVelocity = -2.2f;
+    [Tooltip("Velocidade horizontal máxima fora do Dash (impede empilhamento absurdo de knockback).")]
+    public float maxNonDashHorizontalSpeed = 20f;
+    [Tooltip("Velocidade real (m/s) para a qual o clipe Running toca a 1.0x. Acima/abaixo disso, a animação escala proporcionalmente.")]
+    public float referenceRunAnimSpeed = 9.5f;
+    [Tooltip("Exibe sombra de contato suave sob os pés para ancorar visualmente o astronauta no piso.")]
+    public bool enableContactShadow = true;
+    [Range(0.2f, 1.5f)]
+    public float contactShadowRadius = 0.58f;
+    [Range(0f, 0.85f)]
+    public float contactShadowAlpha = 0.48f;
 
     [Header("Ground Check")]
     public Transform groundCheck;
@@ -49,15 +63,23 @@ public class PlayerM : MonoBehaviour
 
     private Rigidbody rb;
     private PlayerAttributesDefensive playerAttributes;
+    private Player_WeaponManager cachedWeaponManager;
     private Vector3 moveDirection;
     private float targetSpeed;
     private float currentRotationSpeed;
     private bool isPlasmaActionLocked;
     private float plasmaMoveSpeedMultiplier = 1f;
+    private int plasmaLockLastRefreshFrame = -100;
     private Vector3 plasmaAimDirection;
     private Vector3 lastSafeGroundedPos;
     private bool hasLastSafeGroundedPos;
     private bool hasSeenNavMesh;
+    private float externalKnockbackTimer = 0f;
+    private float externalKnockbackMaxSpeed = 28f;
+    private Transform contactShadowTransform;
+    private Material contactShadowMat;
+    private Texture2D contactShadowTex;
+    private static readonly int AnimStateRunningHash = Animator.StringToHash("Running");
 
     public bool IsPlasmaActionLocked => isPlasmaActionLocked;
     public Vector3 MoveDirection => moveDirection;
@@ -79,6 +101,7 @@ public class PlayerM : MonoBehaviour
     {
         isPlasmaActionLocked = false;
         plasmaMoveSpeedMultiplier = 1f;
+        plasmaLockLastRefreshFrame = -100;
         UnityEngine.AI.NavMeshAgent navAgent = GetComponent<UnityEngine.AI.NavMeshAgent>() ?? GetComponentInParent<UnityEngine.AI.NavMeshAgent>() ?? GetComponentInChildren<UnityEngine.AI.NavMeshAgent>();
         if (navAgent != null)
         {
@@ -133,6 +156,27 @@ public class PlayerM : MonoBehaviour
             gameObject.AddComponent<KeybindApplier>();
         }
         ReloadKeybinds();
+
+        if (rb != null)
+        {
+            // Mantém interpolação desligada para transform.rotation em Update() nunca brigar com rb.rotation!
+            rb.interpolation = RigidbodyInterpolation.None;
+        }
+        if (animator != null)
+        {
+            animator.applyRootMotion = false;
+        }
+        if (enableContactShadow)
+        {
+            EnsureContactShadow();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (contactShadowTransform != null) Destroy(contactShadowTransform.gameObject);
+        if (contactShadowMat != null) Destroy(contactShadowMat);
+        if (contactShadowTex != null) Destroy(contactShadowTex);
     }
 
     public void ReloadKeybinds()
@@ -186,6 +230,7 @@ public class PlayerM : MonoBehaviour
         LookAtMoveDirection();
         UpdateAnimations();
         UpdateFootstepSound();
+        UpdateContactShadow();
     }
 
     private void FixedUpdate()
@@ -208,19 +253,70 @@ public class PlayerM : MonoBehaviour
 
         if (dashScript != null && dashScript.isDashing)
         {
+            externalKnockbackTimer = 0f;
+            ApplyAntiCatapultAndGroundStick(isDashing: true);
             EnforceBoundsAndVoidRescue();
             return;
         }
 
+        if (externalKnockbackTimer > 0f)
+        {
+            externalKnockbackTimer = Mathf.Max(0f, externalKnockbackTimer - Time.fixedDeltaTime);
+        }
+
         MovePlayer();
         HandleStepClimbing();
+        ApplyAntiCatapultAndGroundStick(isDashing: false);
         EnforceBoundsAndVoidRescue();
+    }
+
+    /// <summary>
+    /// Aplica um knockback horizontal real e imediato sem que MovePlayer() cancele a velocidade no FixedUpdate seguinte.
+    /// O Dash do player cancela o knockback imediatamente para permitir esquiva limpa.
+    /// </summary>
+    public void ApplyExternalKnockback(Vector3 horizontalVelocity, float duration = 0.36f)
+    {
+        if (rb == null) rb = GetComponent<Rigidbody>();
+        if (rb == null || rb.isKinematic) return;
+
+        Vector3 planar = new Vector3(horizontalVelocity.x, 0f, horizontalVelocity.z);
+        float speed = planar.magnitude;
+        if (speed < 0.1f) return;
+
+        externalKnockbackTimer = Mathf.Max(externalKnockbackTimer, Mathf.Clamp(duration, 0.12f, 0.65f));
+        externalKnockbackMaxSpeed = Mathf.Max(maxNonDashHorizontalSpeed, speed + 2f);
+        rb.linearVelocity = new Vector3(planar.x, Mathf.Min(rb.linearVelocity.y, 0f), planar.z);
+    }
+
+    private Player_WeaponManager ResolveWeaponManager()
+    {
+        if (cachedWeaponManager == null)
+        {
+            cachedWeaponManager = GetComponent<Player_WeaponManager>();
+            if (cachedWeaponManager == null) cachedWeaponManager = GetComponentInParent<Player_WeaponManager>();
+            if (cachedWeaponManager == null) cachedWeaponManager = GetComponentInChildren<Player_WeaponManager>();
+        }
+        return cachedWeaponManager;
+    }
+
+    private bool HasDrawnWeaponInHand()
+    {
+        Player_WeaponManager wm = ResolveWeaponManager();
+        return wm == null || wm.HasDrawnWeapon;
     }
 
     public void SetPlasmaFiring(bool isFiring, float speedMultiplier = 0.85f)
     {
+        if (isFiring && !HasDrawnWeaponInHand())
+        {
+            isPlasmaActionLocked = false;
+            plasmaMoveSpeedMultiplier = 1f;
+            plasmaLockLastRefreshFrame = -100;
+            return;
+        }
         isPlasmaActionLocked = isFiring;
         plasmaMoveSpeedMultiplier = isFiring ? Mathf.Clamp(speedMultiplier, 0f, 1.5f) : 1f;
+        plasmaLockLastRefreshFrame = isFiring ? Time.frameCount : -100;
     }
 
     public void SetPlasmaAimDirection(Vector3 direction)
@@ -243,20 +339,33 @@ public class PlayerM : MonoBehaviour
 
         moveDirection = new Vector3(horizontal, 0, vertical).normalized;
 
-        bool inDamageWindow = attackScript != null && attackScript.isHitboxActive;
+        bool hasWeaponInHand = HasDrawnWeaponInHand();
+
+        // Failsafe heartbeat: nenhuma arma pode deixar o player travado/lento para sempre
+        // se parou de renovar SetPlasmaFiring(true) neste ou no frame anterior ou se estiver desarmado/no coldre.
+        if (isPlasmaActionLocked && (!hasWeaponInHand || (Time.frameCount - plasmaLockLastRefreshFrame) > 1))
+        {
+            isPlasmaActionLocked = false;
+            plasmaMoveSpeedMultiplier = 1f;
+        }
 
         float attrMult = (playerAttributes != null) ? playerAttributes.speedMultiplier : 1f;
         float totalSpeedMult = attrMult * debuffSpeedMultiplier;
 
-        if (inDamageWindow)
+        float firingPenalty = (hasWeaponInHand && isPlasmaActionLocked) ? plasmaMoveSpeedMultiplier : 1.0f;
+        bool isMeleeAttackActive = hasWeaponInHand && attackScript != null && attackScript.isAttacking && attackScript.HasDrawnMeleeWeapon();
+        float attackPenalty = isMeleeAttackActive
+            ? attackScript.GetMovementSpeedMultiplier()
+            : 1f;
+
+        if (isMeleeAttackActive)
         {
-            targetSpeed = hitboxMoveSpeed * totalSpeedMult; 
-            currentRotationSpeed = hitboxRotationSpeed;
+            targetSpeed = sprintSpeed * totalSpeedMult * firingPenalty * attackPenalty;
+            currentRotationSpeed = rotationSpeed;
         }
         else
         {
             // Ao atirar com arma à distância ou carregar Glaive, aplica o multiplicador de velocidade da ação (0.85 Pistola, 0.10 Glaive)
-            float firingPenalty = isPlasmaActionLocked ? plasmaMoveSpeedMultiplier : 1.0f;
             targetSpeed = sprintSpeed * totalSpeedMult * firingPenalty;
             currentRotationSpeed = rotationSpeed;
         }
@@ -264,33 +373,28 @@ public class PlayerM : MonoBehaviour
 
     private void MovePlayer()
     {
-        bool isAttacking = attackScript != null && attackScript.isAttacking;
-        bool inDamageWindow = attackScript != null && attackScript.isHitboxActive;
-        
-        Vector3 currentVelocity = rb.linearVelocity; 
-        if (isAttacking)
+        if (externalKnockbackTimer > 0f)
         {
-            rb.linearVelocity = Vector3.Lerp(
-                currentVelocity,
-                new Vector3(0f, currentVelocity.y, 0f),
-                5f * Time.fixedDeltaTime);
+            // Mantém o impulso real do knockback com desaceleração natural suave (sem o MovePlayer anular no frame seguinte!)
+            Vector3 vel = rb.linearVelocity;
+            float decay = Mathf.Exp(-3.2f * Time.fixedDeltaTime);
+            rb.linearVelocity = new Vector3(vel.x * decay, vel.y, vel.z * decay);
             return;
         }
 
+        bool isAttacking = HasDrawnWeaponInHand() && attackScript != null && attackScript.isAttacking && attackScript.HasDrawnMeleeWeapon();
+
+        Vector3 currentVelocity = rb.linearVelocity;
         Vector3 targetVelocity = moveDirection * targetSpeed;
 
-        if (inDamageWindow)
+        if (isAttacking)
         {
-            if (moveDirection != Vector3.zero)
-            {
-                // Aplicação direta (sem inércia) para controle preciso durante o golpe
-                rb.linearVelocity = new Vector3(targetVelocity.x, currentVelocity.y, targetVelocity.z);
-            }
-            else
-            {
-                // Se não há input, deixa a inércia (do lunge) desacelerar suavemente
-                rb.linearVelocity = Vector3.Lerp(currentVelocity, new Vector3(0f, currentVelocity.y, 0f), 5f * Time.fixedDeltaTime);
-            }
+            // Mantém movimentação fluida nos primeiros golpes do combo, desacelerando mais apenas nos finalizadores
+            Vector3 attackVelocity = moveDirection.sqrMagnitude > 0.0001f
+                ? new Vector3(targetVelocity.x, currentVelocity.y, targetVelocity.z)
+                : new Vector3(0f, currentVelocity.y, 0f);
+            float attackBlend = moveDirection.sqrMagnitude > 0.0001f ? 12f : 14f;
+            rb.linearVelocity = Vector3.Lerp(currentVelocity, attackVelocity, 1f - Mathf.Exp(-attackBlend * Time.fixedDeltaTime));
         }
         else
         {
@@ -305,29 +409,98 @@ public class PlayerM : MonoBehaviour
 
     private void LookAtMoveDirection()
     {
-        if (attackScript != null && attackScript.isAttacking)
-        {
-            Vector3 aimAssistDirection = attackScript.GetAimAssistDirection();
-            if (aimAssistDirection.sqrMagnitude > 0.0001f)
-            {
-                float blend = 1f - Mathf.Exp(-attackScript.aimAssistSmoothing * Time.deltaTime);
-                Quaternion targetRotation = Quaternion.LookRotation(aimAssistDirection, Vector3.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, blend);
-            }
-            return;
-        }
+        Quaternion nextRot = transform.rotation;
+        bool rotated = false;
 
-        if (isPlasmaActionLocked && plasmaAimDirection.sqrMagnitude > 0.0001f)
+        // Sem arma empunhada na mão (desarmado ou arma guardada), nenhuma trava de mira interfere:
+        // o player gira sempre livremente e rápido na direção do WASD.
+        if (HasDrawnWeaponInHand())
         {
-            Quaternion aimRotation = Quaternion.LookRotation(plasmaAimDirection, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, aimRotation, rotationSpeed * Time.deltaTime);
-            return;
+            if (attackScript != null && attackScript.isAttacking && attackScript.HasDrawnMeleeWeapon())
+            {
+                Vector3 attackFacing = attackScript.GetMeleeAttackFacingDirection();
+                if (attackFacing.sqrMagnitude > 0.0001f)
+                {
+                    float turnRate = attackScript.GetEffectiveAimAssistSmoothing();
+                    float blend = 1f - Mathf.Exp(-turnRate * Time.deltaTime);
+                    Quaternion targetRotation = Quaternion.LookRotation(attackFacing, Vector3.up);
+                    nextRot = Quaternion.Slerp(transform.rotation, targetRotation, blend);
+                    rotated = true;
+                }
+                if (rotated)
+                {
+                    transform.rotation = nextRot;
+                    if (rb != null) rb.rotation = nextRot;
+                }
+                return;
+            }
+
+            if (isPlasmaActionLocked && plasmaAimDirection.sqrMagnitude > 0.0001f)
+            {
+                Quaternion aimRotation = Quaternion.LookRotation(plasmaAimDirection, Vector3.up);
+                float aimBlend = 1f - Mathf.Exp(-Mathf.Max(rotationSpeed, 18f) * Time.deltaTime);
+                nextRot = Quaternion.Slerp(transform.rotation, aimRotation, aimBlend);
+                transform.rotation = nextRot;
+                if (rb != null) rb.rotation = nextRot;
+                return;
+            }
         }
 
         if (moveDirection != Vector3.zero)
         {
-            Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, currentRotationSpeed * Time.deltaTime);
+            Quaternion targetRotation = Quaternion.LookRotation(moveDirection, Vector3.up);
+            float effectiveRotSpeed = Mathf.Max(currentRotationSpeed, 18f);
+            float angleDiff = Quaternion.Angle(transform.rotation, targetRotation);
+
+            if (angleDiff > 120f)
+            {
+                // Inversão rápida (ex.: D -> A / 180°): usa RotateTowards de alta velocidade para nunca travar no Slerp 180° nem deslizar de lado!
+                nextRot = Quaternion.RotateTowards(transform.rotation, targetRotation, 1080f * Time.deltaTime);
+            }
+            else
+            {
+                float blend = 1f - Mathf.Exp(-effectiveRotSpeed * Time.deltaTime);
+                nextRot = Quaternion.Slerp(transform.rotation, targetRotation, blend);
+            }
+
+            transform.rotation = nextRot;
+            if (rb != null) rb.rotation = nextRot;
+        }
+    }
+
+    /// <summary>
+    /// Interrompe imediatamente o momentum, o som de passos e a animação de corrida (usado ao sofrer Stun).
+    /// </summary>
+    public void ForceStopForStun()
+    {
+        moveDirection = Vector3.zero;
+        targetSpeed = 0f;
+
+        if (rb != null && !rb.isKinematic)
+        {
+            rb.linearVelocity = new Vector3(0f, Mathf.Min(rb.linearVelocity.y, 0f), 0f);
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        if (footstepSource != null && footstepSource.isPlaying)
+        {
+            footstepSource.Stop();
+        }
+
+        Player_WeaponManager wm = GetComponent<Player_WeaponManager>() ?? GetComponentInParent<Player_WeaponManager>();
+        if (wm != null && wm.playerAnimator != null && wm.playerAnimator.isActiveAndEnabled)
+        {
+            animator = wm.playerAnimator;
+        }
+        else if (animator == null || !animator.isActiveAndEnabled)
+        {
+            animator = GetComponentInChildren<Animator>(false) ?? GetComponentInParent<Animator>();
+        }
+
+        if (animator != null && animator.isActiveAndEnabled)
+        {
+            animator.SetFloat("Speed", 0f);
+            animator.speed = 1f;
         }
     }
 
@@ -347,7 +520,7 @@ public class PlayerM : MonoBehaviour
         
         try
         {
-            bool inDamageWindow = attackScript != null && attackScript.isHitboxActive;
+            bool inDamageWindow = attackScript != null && attackScript.hasWeapon && attackScript.isAttacking && attackScript.isHitboxActive;
 
             if (inDamageWindow)
             {
@@ -360,14 +533,28 @@ public class PlayerM : MonoBehaviour
             }
             else
             {
-                animator.speed = 1f; 
-
-                // Lógica de pernas correndo/paradas (baseada no input de movimento, zerando quando imobilizado pelo carregamento)
-                bool isImmobilizedByCharge = isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.01f;
-                float moveMagnitude = moveDirection.sqrMagnitude;
-                float speedParam = (!isImmobilizedByCharge && moveMagnitude > 0.01f) ? 1f : 0f;
+                // Lógica de pernas correndo/paradas baseada no input e na velocidade real (evita patinação!)
+                bool isImmobilizedByCharge = isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.10f;
+                float planarSpeed = rb != null ? new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude : 0f;
+                bool hasInput = moveDirection.sqrMagnitude > 0.01f;
+                bool shouldRunAnim = !isImmobilizedByCharge && hasInput && (planarSpeed > 0.45f || targetSpeed > 1.2f);
+                float speedParam = shouldRunAnim ? 1f : 0f;
 
                 animator.SetFloat("Speed", speedParam);
+
+                // Sincroniza a velocidade da animação Running com o deslocamento real no chão (sem acelerar demais os braços)
+                AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
+                bool inRunningState = stateInfo.shortNameHash == AnimStateRunningHash && !animator.IsInTransition(0);
+                bool isMeleeAttacking = attackScript != null && attackScript.isAttacking;
+                if (inRunningState && shouldRunAnim && !isMeleeAttacking && referenceRunAnimSpeed > 0.5f)
+                {
+                    float effectiveMoveSpeed = Mathf.Max(planarSpeed, targetSpeed * 0.65f);
+                    animator.speed = Mathf.Clamp(effectiveMoveSpeed / referenceRunAnimSpeed, 0.65f, 1.18f);
+                }
+                else if (!isMeleeAttacking)
+                {
+                    animator.speed = 1f;
+                }
             }
         }
         catch (System.Exception)
@@ -383,7 +570,7 @@ public class PlayerM : MonoBehaviour
         bool isImmobilizedByCharge = isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.01f;
         bool isMoving = !isImmobilizedByCharge && moveDirection.sqrMagnitude > 0.01f;
         bool isDashing = dashScript != null && dashScript.isDashing;
-        bool isAttacking = attackScript != null && attackScript.isHitboxActive;
+        bool isAttacking = attackScript != null && attackScript.hasWeapon && attackScript.isAttacking && attackScript.isHitboxActive;
 
         // Verifica se o player está morto
         PlayerHealth health = GetComponent<PlayerHealth>();
@@ -430,29 +617,166 @@ public class PlayerM : MonoBehaviour
         {
             if (footHit.collider != null && !footHit.collider.isTrigger && footHit.collider.gameObject != gameObject && !footHit.collider.CompareTag("Player"))
             {
+                // Ignora inimigos para nunca tentar "subir" em cima de monstros
+                if (footHit.collider.CompareTag("Enemy") || footHit.collider.GetComponentInParent<DummyHealth>() != null)
+                    return;
+
                 // Raio superior: verifica se na altura do degrau o espaço está LIVRE (não é parede alta)
                 if (!Physics.Raycast(stepOrigin, moveDirNorm, stepCheckDistance + 0.15f, mask, QueryTriggerInteraction.Ignore))
                 {
-                    // Garante que existe superfície caminhável adiante (evita escalar bordas de parede/vazio)
-                    Vector3 landProbeOrigin = transform.position + moveDirNorm * (stepCheckDistance + 0.25f) + Vector3.up * (maxStepHeight + 0.5f);
-                    if (Physics.Raycast(landProbeOrigin, Vector3.down, out RaycastHit landHit, maxStepHeight + 0.8f, mask, QueryTriggerInteraction.Ignore) &&
-                        landHit.collider != null && !landHit.collider.isTrigger && landHit.normal.y >= 0.6f)
+                    // Exige piso quase plano (normal.y >= 0.88, < 28°) para NUNCA escalar base inclinada de paredes de IA
+                    Vector3 landProbeOrigin = transform.position + moveDirNorm * (stepCheckDistance + 0.20f) + Vector3.up * (maxStepHeight + 0.35f);
+                    if (Physics.Raycast(landProbeOrigin, Vector3.down, out RaycastHit landHit, maxStepHeight + 0.55f, mask, QueryTriggerInteraction.Ignore) &&
+                        landHit.collider != null && !landHit.collider.isTrigger && landHit.normal.y >= 0.88f)
                     {
-                        bool navValid = !(LevelGenerator.Instance != null && LevelGenerator.Instance.useNavMesh && LevelGenerator.Instance.useNavMeshConstraint && hasSeenNavMesh) ||
-                                        NavMesh.SamplePosition(landHit.point, out _, 1.0f, NavMesh.AllAreas);
-                        if (navValid)
+                        float stepDelta = landHit.point.y - transform.position.y;
+                        if (stepDelta > 0.015f && stepDelta <= maxStepHeight)
                         {
-                            // Espaço livre! Aplica elevação suave para deslizar sobre o degrau
-                            float climbAmount = (footHit.point.y + maxStepHeight) - transform.position.y;
-                            if (climbAmount > 0.01f && climbAmount <= maxStepHeight + 0.15f)
+                            bool navValid = !(LevelGenerator.Instance != null && LevelGenerator.Instance.useNavMesh && LevelGenerator.Instance.useNavMeshConstraint && hasSeenNavMesh) ||
+                                            NavMesh.SamplePosition(landHit.point, out _, 0.85f, NavMesh.AllAreas);
+                            if (navValid)
                             {
-                                rb.position += Vector3.up * (stepSmoothSpeed * Time.fixedDeltaTime);
-                                rb.linearVelocity = new Vector3(rb.linearVelocity.x, Mathf.Max(rb.linearVelocity.y, 0.4f), rb.linearVelocity.z);
+                                float climbStep = Mathf.Min(stepDelta, stepSmoothSpeed * Time.fixedDeltaTime);
+                                rb.position += Vector3.up * climbStep;
+                                rb.linearVelocity = new Vector3(rb.linearVelocity.x, Mathf.Min(rb.linearVelocity.y, 0f), rb.linearVelocity.z);
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Impede que colisões em alta velocidade (Dash + knockback ou triângulos inclinados de malhas orgânicas)
+    /// catapultem o player para cima no eixo Y ou escalonem a velocidade horizontal fora do controle.
+    /// </summary>
+    private void ApplyAntiCatapultAndGroundStick(bool isDashing)
+    {
+        if (rb == null || rb.isKinematic) return;
+
+        Vector3 vel = rb.linearVelocity;
+
+        // 1. Jogo top-down sem pulo: jamais permite ganho positivo de velocidade em Y (fim das catapultas!)
+        if (vel.y > 0f)
+        {
+            vel.y = 0f;
+        }
+
+        // 2. Cap horizontal global: impede somar Dash + knockback e atravessar paredes
+        float maxXZ = isDashing
+            ? Mathf.Max(32f, dashScript != null ? dashScript.dashSpeed + 2f : 32f)
+            : (externalKnockbackTimer > 0f
+                ? Mathf.Max(maxNonDashHorizontalSpeed, externalKnockbackMaxSpeed)
+                : Mathf.Max(maxNonDashHorizontalSpeed, sprintSpeed * 1.6f));
+        Vector2 planar = new Vector2(vel.x, vel.z);
+        if (planar.magnitude > maxXZ)
+        {
+            planar = planar.normalized * maxXZ;
+            vel.x = planar.x;
+            vel.z = planar.y;
+        }
+
+        // 3. Leve downforce quando há chão plano logo abaixo para colar o personagem no piso
+        int floorMask = ~((1 << 2) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10));
+        if (TryGetWalkableFloorBelow(transform.position, 0.55f, floorMask, out RaycastHit floorHit))
+        {
+            float heightAboveFloor = transform.position.y - floorHit.point.y;
+            if (heightAboveFloor > 0.02f && heightAboveFloor <= 0.45f)
+            {
+                vel.y = Mathf.Min(vel.y, groundStickVelocity);
+            }
+        }
+
+        rb.linearVelocity = vel;
+    }
+
+    private void EnsureContactShadow()
+    {
+        if (contactShadowTransform != null) return;
+
+        GameObject shadowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        shadowGo.name = "Player_ContactShadow";
+        Collider col = shadowGo.GetComponent<Collider>();
+        if (col != null) Destroy(col);
+
+        shadowGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        float diameter = contactShadowRadius * 2f;
+        shadowGo.transform.localScale = new Vector3(diameter, diameter, 1f);
+
+        const int texSize = 64;
+        contactShadowTex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, false);
+        contactShadowTex.wrapMode = TextureWrapMode.Clamp;
+        Color[] pixels = new Color[texSize * texSize];
+        for (int y = 0; y < texSize; y++)
+        {
+            for (int x = 0; x < texSize; x++)
+            {
+                float u = (x + 0.5f) / texSize * 2f - 1f;
+                float v = (y + 0.5f) / texSize * 2f - 1f;
+                float dist = Mathf.Sqrt(u * u + v * v);
+                float falloff = Mathf.Clamp01(1f - dist);
+                float alpha = falloff * falloff * contactShadowAlpha;
+                pixels[y * texSize + x] = new Color(0f, 0f, 0f, alpha);
+            }
+        }
+        contactShadowTex.SetPixels(pixels);
+        contactShadowTex.Apply();
+
+        Shader sh = Shader.Find("Universal Render Pipeline/Unlit")
+            ?? Shader.Find("Sprites/Default")
+            ?? Shader.Find("Unlit/Transparent");
+        if (sh != null)
+        {
+            contactShadowMat = new Material(sh);
+            if (contactShadowMat.HasProperty("_BaseMap")) contactShadowMat.SetTexture("_BaseMap", contactShadowTex);
+            if (contactShadowMat.HasProperty("_MainTex")) contactShadowMat.SetTexture("_MainTex", contactShadowTex);
+            if (contactShadowMat.HasProperty("_BaseColor")) contactShadowMat.SetColor("_BaseColor", Color.white);
+            if (contactShadowMat.HasProperty("_Color")) contactShadowMat.SetColor("_Color", Color.white);
+            if (contactShadowMat.HasProperty("_Surface")) contactShadowMat.SetFloat("_Surface", 1f);
+            if (contactShadowMat.HasProperty("_ZWrite")) contactShadowMat.SetFloat("_ZWrite", 0f);
+            if (contactShadowMat.HasProperty("_SrcBlend")) contactShadowMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (contactShadowMat.HasProperty("_DstBlend")) contactShadowMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            contactShadowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            contactShadowMat.renderQueue = 2990;
+        }
+
+        MeshRenderer mr = shadowGo.GetComponent<MeshRenderer>();
+        if (mr != null)
+        {
+            mr.sharedMaterial = contactShadowMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        contactShadowTransform = shadowGo.transform;
+    }
+
+    private void UpdateContactShadow()
+    {
+        if (!enableContactShadow)
+        {
+            if (contactShadowTransform != null) contactShadowTransform.gameObject.SetActive(false);
+            return;
+        }
+
+        if (contactShadowTransform == null) EnsureContactShadow();
+        if (contactShadowTransform == null) return;
+
+        int floorMask = ~((1 << 2) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10));
+        if (TryGetWalkableFloorBelow(transform.position, 3.0f, floorMask, out RaycastHit floorHit))
+        {
+            if (!contactShadowTransform.gameObject.activeSelf) contactShadowTransform.gameObject.SetActive(true);
+            float floorY = floorHit.point.y;
+            float heightGap = Mathf.Max(0f, transform.position.y - floorY);
+            float scaleMult = Mathf.Lerp(1f, 0.72f, Mathf.Clamp01(heightGap / 1.5f));
+            float diameter = contactShadowRadius * 2f * scaleMult;
+            contactShadowTransform.position = new Vector3(transform.position.x, floorY + 0.03f, transform.position.z);
+            contactShadowTransform.localScale = new Vector3(diameter, diameter, 1f);
+        }
+        else
+        {
+            if (contactShadowTransform.gameObject.activeSelf) contactShadowTransform.gameObject.SetActive(false);
         }
     }
 

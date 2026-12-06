@@ -99,10 +99,30 @@ public class BoomerangWeapon : MonoBehaviour
     [Tooltip("Quantidade base máxima de quiques (carga máxima).")]
     public int maxBounces = 1;
 
-    [Tooltip("Janela de Parry nos primeiros 0.2s do estado SpinningShield (reflete projéteis / atordoa melee).")]
-    public float parryWindowDuration = 0.2f;
+    [Header("Escudo Giratório & Parry")]
+    [Tooltip("Janela de Parry nos primeiros segundos do estado SpinningShield (reflete projéteis / atordoa golpes melee reais).")]
+    public float parryWindowDuration = 0.16f;
 
-    [Tooltip("Trava o movimento do player durante o escudo giratório (igual recarga da Pistola no PDF Pág. 7)?")]
+    [Tooltip("Duração máxima (segundos) que o escudo pode ficar ativo continuamente.")]
+    public float shieldMaxDuration = 1.15f;
+
+    [Tooltip("Cooldown normal (segundos) após desligar o escudo.")]
+    public float shieldCooldown = 2.0f;
+
+    [Tooltip("Cooldown reduzido (segundos) quando o jogador acerta um Parry perfeito.")]
+    public float parrySuccessCooldown = 0.50f;
+
+    [Tooltip("Cooldown maior (segundos) quando o escudo quebra bloqueando ataques fora da janela de Parry.")]
+    public float shieldGuardBreakCooldown = 2.6f;
+
+    [Tooltip("Penalidade de duração (segundos) consumida do escudo a cada projétil bloqueado fora da janela de Parry.")]
+    public float shieldBlockTimePenalty = 0.55f;
+
+    [Tooltip("Multiplicador de velocidade de movimento enquanto segura o escudo (0.08 = quase parado).")]
+    [Range(0f, 1f)]
+    public float shieldMoveSpeedMultiplier = 0.08f;
+
+    [Tooltip("Trava totalmente o movimento do player durante o escudo giratório?")]
     public bool lockPlayerMovementDuringShield = false;
 
     [Tooltip("Tecla alternativa (além do Botão Direito do Mouse) para ativar o Escudo Giratório.")]
@@ -235,6 +255,11 @@ public class BoomerangWeapon : MonoBehaviour
     private bool passedEventWhileHolding;
     private float releaseWaitElapsed;
     private bool hasBlendedOutOfThrowAnim;
+    private float shieldNextAllowedTime = -999f;
+    private float shieldTimeConsumed = 0f;
+    private bool shieldScoredParry = false;
+    private bool shieldGuardBroken = false;
+    private bool requireShieldReleaseBeforeReactivate = false;
     private bool aimCursorOverrideActive;
     private GameObject aimIndicatorObject;
     private Transform aimIndicatorTransform;
@@ -249,11 +274,13 @@ public class BoomerangWeapon : MonoBehaviour
     private bool IsBounceEchoActive => enableBounceEchoSpawning || (tier4EffectManager != null && tier4EffectManager.HasEffect(Tier4EffectType.Boomerang_BounceEcho));
     private bool IsShieldParalysisActive => enableShieldMeleeParalysis || (tier4EffectManager != null && tier4EffectManager.HasEffect(Tier4EffectType.Boomerang_ShieldParalysis));
     private readonly HashSet<int> hitTargetsThisPhase = new HashSet<int>();
+    private int hitCasuloThisThrowId = -1;
     private readonly Dictionary<int, float> hitCooldowns = new Dictionary<int, float>();
 
     // Propriedades públicas da Máquina de Estados / Física
     public float ChargeNormalized => Mathf.Clamp01(currentCharge01);
     public bool IsInParryWindow => currentState == BoomerangState.SpinningShield && stateElapsedTime <= parryWindowDuration;
+    public bool IsShieldOnCooldown => Time.time < shieldNextAllowedTime;
     public int BouncesRemaining { get => bouncesRemaining; set => bouncesRemaining = value; }
     public Vector3 FlightVelocity { get => flightVelocity; set => flightVelocity = value; }
     public float StateElapsedTime => stateElapsedTime;
@@ -494,6 +521,10 @@ public class BoomerangWeapon : MonoBehaviour
         TryBindPlayerReferences();
         if (!IsEquippedByPlayer())
         {
+            if (isWindupThrowPending)
+                CancelAttackAnticipation();
+            else if (playerMovement != null && playerMovement.IsPlasmaActionLocked)
+                playerMovement.SetPlasmaFiring(false);
             StopLoopSfx();
             RestoreAimCursor();
             if (aimIndicatorObject != null) aimIndicatorObject.SetActive(false);
@@ -542,6 +573,7 @@ public class BoomerangWeapon : MonoBehaviour
 
         UpdateCurrentStateVisualsAndLogic(dt);
         UpdatePostThrowRunBlend();
+        EnforceMovementAndAnimatorInvariants();
         UpdateGroundAimIndicator();
 
         if (echoVFX != null)
@@ -583,8 +615,16 @@ public class BoomerangWeapon : MonoBehaviour
                 if (shieldVFX != null) shieldVFX.SetShieldActive(false);
                 SetAnimatorBoolSafe(AnimBoolIsDefending, false);
                 SetAnimatorBoolSafe(AnimBoolIsReloading, false);
-                if (lockPlayerMovementDuringShield && playerMovement != null)
+                if (playerMovement != null)
                     playerMovement.SetPlasmaFiring(false);
+
+                float appliedCooldown = shieldGuardBroken
+                    ? shieldGuardBreakCooldown
+                    : (shieldScoredParry ? parrySuccessCooldown : shieldCooldown);
+                shieldNextAllowedTime = Time.time + Mathf.Max(0.1f, appliedCooldown);
+                shieldTimeConsumed = 0f;
+                shieldScoredParry = false;
+                shieldGuardBroken = false;
                 break;
 
             case BoomerangState.Charging:
@@ -658,7 +698,7 @@ public class BoomerangWeapon : MonoBehaviour
                 if (electricCrystalVFX != null) electricCrystalVFX.SnapCoupledImmediate();
                 if (airSpinVFX != null) airSpinVFX.SetAirSpinActive(false);
                 if (shieldVFX != null) shieldVFX.SetShieldActive(false);
-                SetAnimatorBoolSafe(AnimBoolIsCharging, true);
+                SetAnimatorBoolSafe(AnimBoolIsCharging, isWindupThrowPending);
                 break;
 
             case BoomerangState.Throw:
@@ -666,6 +706,7 @@ public class BoomerangWeapon : MonoBehaviour
                 // só dispara o trigger aqui caso LaunchThrow tenha sido chamado direto por script externo)
                 hitTargetsThisPhase.Clear();
                 hitCooldowns.Clear();
+                hitCasuloThisThrowId = -1;
                 hasBlendedOutOfThrowAnim = false;
                 ClearThrowMovementLock();
                 SetAnimatorFloatSafe(AnimFloatAttackSpeed, throwFollowThroughSpeed * GetAttackSpeedMultiplier());
@@ -750,12 +791,15 @@ public class BoomerangWeapon : MonoBehaviour
                     shieldVFX.SetShieldActive(true, true);
 
                 hitTargetsThisPhase.Clear();
+                shieldTimeConsumed = 0f;
+                shieldScoredParry = false;
+                shieldGuardBroken = false;
 
                 SetAnimatorBoolSafe(AnimBoolIsDefending, true);
                 SetAnimatorBoolSafe(AnimBoolIsReloading, true);
 
-                if (lockPlayerMovementDuringShield && playerMovement != null)
-                    playerMovement.SetPlasmaFiring(true);
+                if (playerMovement != null)
+                    playerMovement.SetPlasmaFiring(true, lockPlayerMovementDuringShield ? 0f : shieldMoveSpeedMultiplier);
                 break;
         }
     }
@@ -772,9 +816,22 @@ public class BoomerangWeapon : MonoBehaviour
         currentState = BoomerangState.Charging;
         stateElapsedTime = 0f;
         isDrawnInHand = true;
+        isWindupThrowPending = false;
+        hasCommittedDraw = false;
+        isReleaseRequested = false;
+        isQuickTapRelease = false;
+        animEventReleaseSignaled = false;
+        passedEventWhileHolding = false;
+        hasBlendedOutOfThrowAnim = false;
+        currentChargeTime = 0f;
+        currentCharge01 = 0f;
         TryBindPlayerReferences();
+        ClearThrowMovementLock();
         AttachToHandImmediate();
-        SetAnimatorBoolSafe(AnimBoolIsCharging, true);
+        SetAnimatorBoolSafe(AnimBoolIsCharging, false);
+        SetAnimatorBoolSafe(AnimBoolIsDefending, false);
+        SetAnimatorBoolSafe(AnimBoolIsReloading, false);
+        SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
     }
 
     /// <summary>
@@ -972,6 +1029,10 @@ public class BoomerangWeapon : MonoBehaviour
 
             case BoomerangState.SpinningShield:
                 Transform playerTransform = weaponManager != null ? weaponManager.transform : transform;
+                if (playerMovement != null)
+                {
+                    playerMovement.SetPlasmaAimDirection(GetMouseAimDirection());
+                }
                 if (shieldVFX != null)
                 {
                     shieldVFX.UpdateShield(playerTransform, dt, IsInParryWindow);
@@ -992,11 +1053,58 @@ public class BoomerangWeapon : MonoBehaviour
     {
         if (AimSettings.IsGameplayUIOpen())
         {
-            if (isWindupThrowPending && !isReleaseRequested)
+            if (isWindupThrowPending)
             {
                 CancelAttackAnticipation();
             }
             return;
+        }
+
+        // Quando o bumerangue está guardado nas costas / não empunhado na mão, ignora cliques e não trava mira
+        if (weaponManager != null && !weaponManager.isWeaponDrawn)
+        {
+            if (isWindupThrowPending)
+            {
+                CancelAttackAnticipation();
+            }
+            else if (playerMovement != null && playerMovement.IsPlasmaActionLocked)
+            {
+                playerMovement.SetPlasmaFiring(false);
+            }
+            return;
+        }
+
+        // Se o jogador der Dash no meio do carregamento ou do escudo, libera imediatamente para não prender velocidade/animação
+        if (DashM.Instance != null && DashM.Instance.isDashing)
+        {
+            if (currentState == BoomerangState.SpinningShield)
+            {
+                currentChargeTime = 0f;
+                currentCharge01 = 0f;
+                SetState(BoomerangState.Charging);
+                return;
+            }
+            if (isWindupThrowPending)
+            {
+                if (!isReleaseRequested)
+                {
+                    CancelAttackAnticipation();
+                }
+                else
+                {
+                    float launchCharge = currentCharge01;
+                    isWindupThrowPending = false;
+                    hasCommittedDraw = false;
+                    isReleaseRequested = false;
+                    animEventReleaseSignaled = false;
+                    passedEventWhileHolding = false;
+                    SetAnimatorBoolSafe(AnimBoolIsCharging, false);
+                    ClearThrowMovementLock();
+                    SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
+                    LaunchThrow(launchCharge);
+                }
+                return;
+            }
         }
 
         // Tecla G: Alterna entre Stowed (preso nas costas) e empunhado na mão
@@ -1017,19 +1125,28 @@ public class BoomerangWeapon : MonoBehaviour
 
         // Botão Direito do Mouse ou Tecla R: Escudo Giratório Defensivo (SpinningShield)
         bool shieldHeld = Input.GetMouseButton(1) || Input.GetKey(shieldAlternateKey);
-        if (shieldHeld && (currentState == BoomerangState.Stowed || currentState == BoomerangState.Charging || currentState == BoomerangState.SpinningShield))
+        if (!shieldHeld)
         {
-            if (currentState != BoomerangState.SpinningShield)
+            requireShieldReleaseBeforeReactivate = false;
+        }
+
+        if (currentState == BoomerangState.SpinningShield)
+        {
+            bool shieldExpired = (stateElapsedTime + shieldTimeConsumed) >= Mathf.Max(0.25f, shieldMaxDuration);
+            if (!shieldHeld || shieldExpired)
             {
-                SetState(BoomerangState.SpinningShield);
+                if (shieldExpired) requireShieldReleaseBeforeReactivate = true;
+                currentChargeTime = 0f;
+                currentCharge01 = 0f;
+                SetState(BoomerangState.Charging);
             }
             return;
         }
-        else if (!shieldHeld && currentState == BoomerangState.SpinningShield)
+
+        if (shieldHeld && !requireShieldReleaseBeforeReactivate && !IsShieldOnCooldown &&
+            (currentState == BoomerangState.Stowed || currentState == BoomerangState.Charging))
         {
-            currentChargeTime = 0f;
-            currentCharge01 = 0f;
-            SetState(BoomerangState.Charging);
+            SetState(BoomerangState.SpinningShield);
             return;
         }
 
@@ -1119,8 +1236,29 @@ public class BoomerangWeapon : MonoBehaviour
         idleGripInPlayerSpace = Quaternion.Inverse(weaponManager.transform.rotation) * transform.rotation;
 
         float atkMult = GetAttackSpeedMultiplier();
+        SetAnimatorBoolSafe(AnimBoolIsCharging, true);
+        SetAnimatorBoolSafe(AnimBoolIsDefending, false);
         SetAnimatorFloatSafe(AnimFloatAttackSpeed, initialAnticipationSpeed * Mathf.Lerp(1f, atkMult, 0.55f));
-        TriggerPlayerAnimation(AnimTriggerAttack);
+
+        // Força a animação de arremesso/charge (Attack1) a iniciar sempre do frame 0,
+        // mesmo se o Animator ainda estiver terminando o arremesso anterior, DrawWeapon ou Defending.
+        if (playerAnimator != null && playerAnimator.isActiveAndEnabled)
+        {
+            playerAnimator.ResetTrigger(AnimTriggerAttack);
+            playerAnimator.ResetTrigger(AnimTriggerShoot);
+            if (IsInAttackAnimationState())
+            {
+                playerAnimator.Play(attackStateName, 0, 0f);
+            }
+            else
+            {
+                playerAnimator.CrossFadeInFixedTime(attackStateName, 0.05f, 0, 0f);
+            }
+        }
+        else
+        {
+            TriggerPlayerAnimation(AnimTriggerAttack);
+        }
 
         if (playerMovement != null)
         {
@@ -1145,11 +1283,13 @@ public class BoomerangWeapon : MonoBehaviour
                 float effectiveChargeDuration = Mathf.Max(0.12f, maxChargeTime / atkMult);
                 float effectiveMaxHold = Mathf.Max(effectiveChargeDuration + 0.15f, maxHoldDuration / Mathf.Lerp(1f, atkMult, 0.5f));
 
-                // Fallback caso o clipe atual no Animator não possua o evento BoomerangDrawReady
-                if (!hasCommittedDraw && !requireDrawReadyEvent)
+                // Fallback determinístico caso o evento BoomerangDrawReady (0.167s no clipe) seja pulado por transição/FPS baixo
+                float expectedDrawReadyTime = 0.17f / Mathf.Max(0.5f, initialAnticipationSpeed * Mathf.Lerp(1f, atkMult, 0.55f));
+                if (!hasCommittedDraw && (!requireDrawReadyEvent || currentChargeTime >= expectedDrawReadyTime))
                 {
                     hasCommittedDraw = true;
                     drawCommitTime = currentChargeTime;
+                    fullChargeReachedAt = -1f;
                 }
 
                 // A carga real começa em 0 exatamente no evento BoomerangDrawReady e cresce de forma determinística
@@ -1212,17 +1352,17 @@ public class BoomerangWeapon : MonoBehaviour
 
         if (!isReleaseRequested) return;
 
-        if (playerMovement != null)
+        // Assim que o jogador solta o botão para arremessar, destrava a velocidade imediatamente
+        // para que ele possa sair correndo sem ficar travado em Idle ou em câmera lenta.
+        if (playerMovement != null && playerMovement.IsPlasmaActionLocked)
         {
-            Vector3 aimDir = GetMouseAimDirection();
-            playerMovement.SetPlasmaFiring(true, GetChargingMoveSpeedMultiplier());
-            playerMovement.SetPlasmaAimDirection(aimDir);
+            playerMovement.SetPlasmaFiring(false);
         }
 
         releaseWaitElapsed += dt;
         float attackNorm = GetAttackStateNormalizedTime();
-        bool reachedReleaseFallback = IsInAttackAnimationState() && attackNorm >= releaseNormalizedTime && releaseWaitElapsed >= 0.08f;
-        bool failsafeExpired = releaseWaitElapsed >= (isQuickTapRelease ? 0.28f : 0.30f);
+        bool reachedReleaseFallback = IsInAttackAnimationState() && attackNorm >= releaseNormalizedTime && releaseWaitElapsed >= 0.04f;
+        bool failsafeExpired = releaseWaitElapsed >= 0.16f;
 
         if (animEventReleaseSignaled || passedEventWhileHolding || reachedReleaseFallback || failsafeExpired)
         {
@@ -1233,6 +1373,13 @@ public class BoomerangWeapon : MonoBehaviour
             isReleaseRequested = false;
             animEventReleaseSignaled = false;
             passedEventWhileHolding = false;
+
+            SetAnimatorBoolSafe(AnimBoolIsCharging, false);
+            if (playerAnimator != null && playerAnimator.isActiveAndEnabled)
+            {
+                playerAnimator.ResetTrigger(AnimTriggerAttack);
+                playerAnimator.ResetTrigger(AnimTriggerShoot);
+            }
 
             // Destrava o movimento imediatamente assim que o bumerangue sai da mão
             ClearThrowMovementLock();
@@ -1273,14 +1420,18 @@ public class BoomerangWeapon : MonoBehaviour
             visualPivot.localRotation = Quaternion.identity;
         }
 
+        SetAnimatorBoolSafe(AnimBoolIsCharging, false);
         SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
 
         if (playerAnimator != null && playerAnimator.isActiveAndEnabled)
         {
             playerAnimator.ResetTrigger(AnimTriggerAttack);
+            playerAnimator.ResetTrigger(AnimTriggerShoot);
             if (IsInAttackAnimationState())
             {
-                bool isMoving = Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.05f || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.05f;
+                bool isMoving = (playerMovement != null && playerMovement.MoveDirection.sqrMagnitude > 0.01f)
+                                || Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.05f
+                                || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.05f;
                 playerAnimator.CrossFadeInFixedTime(isMoving ? "Running" : "Idle Default State", 0.14f, 0);
             }
         }
@@ -1381,20 +1532,82 @@ public class BoomerangWeapon : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Failsafe por frame: impede que a velocidade reduzida de charge (isPlasmaActionLocked),
+    /// isWindupThrowPending órfão ou AttackSpeed=0 fiquem presos após lançar, cancelar, dar Dash ou capturar o bumerangue.
+    /// </summary>
+    private void EnforceMovementAndAnimatorInvariants()
+    {
+        // Se isWindupThrowPending ficou órfão sem o botão pressionado e sem soltura pendente, resolve imediatamente
+        if (isWindupThrowPending && !isReleaseRequested && !Input.GetMouseButton(0))
+        {
+            if (currentState != BoomerangState.Charging || !hasCommittedDraw)
+            {
+                CancelAttackAnticipation();
+            }
+            else
+            {
+                TriggerReleaseSequence(isQuickTap: false);
+            }
+        }
+
+        if (currentState != BoomerangState.SpinningShield)
+        {
+            SetAnimatorBoolSafe(AnimBoolIsDefending, false);
+            SetAnimatorBoolSafe(AnimBoolIsReloading, false);
+        }
+
+        bool isHoldingCharge = currentState == BoomerangState.Charging && isWindupThrowPending && !isReleaseRequested;
+        bool isShielding = currentState == BoomerangState.SpinningShield;
+        bool shouldLockMovement = isHoldingCharge || isShielding;
+
+        if (shouldLockMovement)
+        {
+            // Renova o heartbeat de trava apenas enquanto o jogador está ativamente segurando charge ou escudo
+            if (playerMovement != null)
+            {
+                float mult = isShielding
+                    ? (lockPlayerMovementDuringShield ? 0f : shieldMoveSpeedMultiplier)
+                    : GetChargingMoveSpeedMultiplier();
+                playerMovement.SetPlasmaFiring(true, mult);
+            }
+        }
+        else
+        {
+            if (playerMovement != null && playerMovement.IsPlasmaActionLocked)
+            {
+                playerMovement.SetPlasmaFiring(false);
+            }
+
+            if (!isWindupThrowPending)
+            {
+                SetAnimatorBoolSafe(AnimBoolIsCharging, false);
+                // Garante que AttackSpeed nunca fique travado em 0 mesmo se o Animator ainda estiver em Attack1
+                if (currentState != BoomerangState.Throw)
+                {
+                    SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
+                }
+            }
+        }
+    }
+
     private void UpdatePostThrowRunBlend()
     {
-        if (hasBlendedOutOfThrowAnim || isWindupThrowPending) return;
-        if (currentState != BoomerangState.Throw && currentState != BoomerangState.Returning) return;
+        if (isWindupThrowPending || currentState == BoomerangState.SpinningShield) return;
         if (playerAnimator == null || !playerAnimator.isActiveAndEnabled) return;
 
         if (!IsInAttackAnimationState())
         {
+            if (currentState != BoomerangState.Throw)
+            {
+                SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
+            }
             hasBlendedOutOfThrowAnim = true;
             return;
         }
 
         // Permite um leve snap visual da soltura da mão (~0.05s) enquanto o player já está 100% destravado fisicamente,
-        // e então faz blend imediato para Running se houver input de movimento (evita deslizar em pose estática).
+        // e então faz blend imediato para Running se houver input de movimento (mesmo se o bumerangue já bateu perto e voltou!).
         if (currentState == BoomerangState.Throw && stateElapsedTime < 0.05f) return;
 
         bool hasMoveInput = (playerMovement != null && playerMovement.MoveDirection.sqrMagnitude > 0.01f)
@@ -1402,8 +1615,13 @@ public class BoomerangWeapon : MonoBehaviour
                             || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.05f;
         if (!hasMoveInput) return;
 
+        if (playerAnimator.IsInTransition(0) && playerAnimator.GetNextAnimatorStateInfo(0).IsName("Running"))
+            return;
+
+        playerAnimator.ResetTrigger(AnimTriggerAttack);
+        playerAnimator.ResetTrigger(AnimTriggerShoot);
         SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
-        playerAnimator.CrossFadeInFixedTime("Running", 0.12f, 0);
+        playerAnimator.CrossFadeInFixedTime("Running", 0.10f, 0);
         hasBlendedOutOfThrowAnim = true;
     }
 
@@ -1503,6 +1721,24 @@ public class BoomerangWeapon : MonoBehaviour
                 DummyHealth enemy = hit.collider.GetComponentInParent<DummyHealth>();
                 if (enemy != null)
                 {
+                    // Casulo de cristal sólido: o bumerangue bate, aplica 1 único hit e volta imediatamente (sem atravessar nem multi-hit!)
+                    bool isCasulo = enemy.GetComponent<CristalCasulo>() != null || enemy.GetComponentInParent<CristalCasulo>() != null;
+                    if (isCasulo)
+                    {
+                        int casuloId = enemy.GetInstanceID();
+                        if (hitCasuloThisThrowId != casuloId)
+                        {
+                            ApplyBoomerangDamageToEnemy(enemy, hit.point, dir, 1f);
+                            hitCasuloThisThrowId = casuloId;
+                        }
+
+                        transform.position += dir * Mathf.Max(0f, hit.distance - 0.05f);
+                        bouncesRemaining = 0;
+                        PlayReflectVariationSfx(0.85f);
+                        SetState(BoomerangState.Returning);
+                        return;
+                    }
+
                     int enemyId = enemy.GetInstanceID();
                     bool onCooldown = hitCooldowns.TryGetValue(enemyId, out float cd) && Time.time < cd;
                     ApplyBoomerangDamageToEnemy(enemy, hit.point, dir, 1f);
@@ -1668,7 +1904,15 @@ public class BoomerangWeapon : MonoBehaviour
 
     private void CatchBoomerang()
     {
+        isWindupThrowPending = false;
+        hasCommittedDraw = false;
+        isReleaseRequested = false;
+        animEventReleaseSignaled = false;
+        passedEventWhileHolding = false;
+        hasBlendedOutOfThrowAnim = false;
         ClearThrowMovementLock();
+        SetAnimatorBoolSafe(AnimBoolIsCharging, false);
+        SetAnimatorFloatSafe(AnimFloatAttackSpeed, 1f);
         StopLoopSfx();
         currentChargeTime = 0f;
         currentCharge01 = 0f;
@@ -1696,7 +1940,11 @@ public class BoomerangWeapon : MonoBehaviour
                 continue;
             }
 
-            // 2. Contato com inimigos (Parry atordoa nos primeiros 0.2s ou Paralisia do Tier 4 Evasion)
+            // 2. Contato passivo com inimigos durante o escudo:
+            // O Parry Melee (atordoar atacante) só acontece quando um golpe REAL é defendido em TryHandleMeleeBlockOrParry.
+            // Aqui aplicamos apenas a Paralisia Elétrica do upgrade Tier 4 (se ativo) e leve afastamento.
+            if (!IsShieldParalysisActive) continue;
+
             DummyHealth enemy = c.GetComponentInParent<DummyHealth>();
             Component body = enemy != null ? (Component)enemy : c.GetComponentInParent<ShardSwarmHealth>();
             if (body != null)
@@ -1711,12 +1959,8 @@ public class BoomerangWeapon : MonoBehaviour
                         agent.Move(push * 0.5f * (enemy == null ? 1f : Mathf.Clamp01(1f - enemy.knockbackResistance)));
                     else
                         ApplyBoomerangKnockback(enemy, push, 1f);
-                    if (IsInParryWindow && shieldVFX != null)
-                    {
-                        shieldVFX.TriggerParrySuccessVFX(body.transform.position, body.gameObject);
-                        PlayReflectVariationSfx(0.85f);
-                    }
-                    else if (IsShieldParalysisActive && shieldVFX != null)
+
+                    if (shieldVFX != null)
                     {
                         shieldVFX.TriggerShieldMeleeParalysis(body.gameObject);
                     }
@@ -1838,9 +2082,49 @@ public class BoomerangWeapon : MonoBehaviour
         var projectile = projectileObj != null ? projectileObj.GetComponentInParent<ShieldProjectile>() : null;
         if (projectile != null && weaponManager != null && projectile.Reflect(weaponManager.gameObject))
         {
+            shieldScoredParry = true;
             PlayReflectVariationSfx(1.0f);
             shieldVFX?.TriggerParrySuccessVFX(contactPoint);
         }
+    }
+
+    /// <summary>
+    /// Chamado por PlayerHealth.TakeDamage quando um inimigo melee realmente atinge o jogador com o escudo ativo.
+    /// - Dentro da janela de Parry: atordoa o atacante, reduz cooldown do escudo e anula o dano.
+    /// - Fora da janela de Parry: bloqueia o golpe, mas quebra a guarda do escudo (entra em cooldown).
+    /// </summary>
+    public bool TryHandleMeleeBlockOrParry(DummyHealth enemy)
+    {
+        if (currentState != BoomerangState.SpinningShield || !CoversMeleeAttacker(enemy))
+            return false;
+
+        if (weaponManager != null)
+        {
+            Vector3 push = Vector3.ProjectOnPlane(enemy.transform.position - weaponManager.transform.position, Vector3.up).normalized;
+            var agent = enemy.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh)
+                agent.Move(push * 0.55f * Mathf.Clamp01(1f - enemy.knockbackResistance));
+            else
+                ApplyBoomerangKnockback(enemy, push, 1f);
+        }
+
+        if (IsInParryWindow)
+        {
+            shieldScoredParry = true;
+            PlayReflectVariationSfx(0.95f);
+            shieldVFX?.TriggerParrySuccessVFX(enemy.transform.position, enemy.gameObject);
+            return true;
+        }
+
+        // Bloqueio normal fora da janela de Parry: absorve este golpe, mas quebra a guarda (evita tancar infinitamente)
+        PlayReflectVariationSfx(0.75f);
+        shieldVFX?.TriggerGuardBreakVFX();
+        shieldGuardBroken = true;
+        requireShieldReleaseBeforeReactivate = true;
+        currentChargeTime = 0f;
+        currentCharge01 = 0f;
+        SetState(BoomerangState.Charging);
+        return true;
     }
 
     public bool CoversMeleeAttacker(DummyHealth enemy)
@@ -1869,9 +2153,38 @@ public class BoomerangWeapon : MonoBehaviour
             ReflectProjectileOnParry(projectile.gameObject, projectile.transform.position);
         else
         {
-            PlayReflectVariationSfx(0.75f);
             projectile.gameObject.SetActive(false);
             Destroy(projectile.gameObject);
+            NotifyExternalProjectileIntercept(projectile.transform.position, isParry: false);
+        }
+    }
+
+    /// <summary>
+    /// Permite que projéteis especiais (como os espinhos do ShardSwarm) acionem o mesmo fluxo de
+    /// Parry (VFX, hit-stop, SFX, cooldown curto) ou bloqueio/quebra de guarda do escudo.
+    /// </summary>
+    public void NotifyExternalProjectileIntercept(Vector3 contactPoint, bool isParry)
+    {
+        if (currentState != BoomerangState.SpinningShield) return;
+
+        if (isParry)
+        {
+            shieldScoredParry = true;
+            PlayReflectVariationSfx(1.0f);
+            shieldVFX?.TriggerParrySuccessVFX(contactPoint);
+            return;
+        }
+
+        PlayReflectVariationSfx(0.75f);
+        shieldTimeConsumed += Mathf.Max(0f, shieldBlockTimePenalty);
+        if ((stateElapsedTime + shieldTimeConsumed) >= Mathf.Max(0.25f, shieldMaxDuration))
+        {
+            shieldVFX?.TriggerGuardBreakVFX();
+            shieldGuardBroken = true;
+            requireShieldReleaseBeforeReactivate = true;
+            currentChargeTime = 0f;
+            currentCharge01 = 0f;
+            SetState(BoomerangState.Charging);
         }
     }
 
@@ -1887,9 +2200,43 @@ public class BoomerangWeapon : MonoBehaviour
         {
             Collider c = hits[i];
             if (c == null || IsPlayerCollider(c)) continue;
+
+            RochaGeocinese orb = c.GetComponent<RochaGeocinese>();
+            if (orb == null) orb = c.GetComponentInParent<RochaGeocinese>();
+            if (orb != null)
+            {
+                orb.AcionarOrbe();
+                if (currentState == BoomerangState.Throw)
+                {
+                    bouncesRemaining = 0;
+                    SetState(BoomerangState.Returning);
+                    return;
+                }
+                continue;
+            }
+
             DummyHealth enemy = c.GetComponentInParent<DummyHealth>();
             if (enemy != null)
             {
+                bool isCasulo = enemy.GetComponent<CristalCasulo>() != null || enemy.GetComponentInParent<CristalCasulo>() != null;
+                if (isCasulo)
+                {
+                    int casuloId = enemy.GetInstanceID();
+                    if (hitCasuloThisThrowId == casuloId) continue;
+
+                    ApplyBoomerangDamageToEnemy(enemy, enemy.transform.position, moveDir, 1f);
+                    hitCasuloThisThrowId = casuloId;
+
+                    if (currentState == BoomerangState.Throw)
+                    {
+                        bouncesRemaining = 0;
+                        PlayReflectVariationSfx(0.85f);
+                        SetState(BoomerangState.Returning);
+                        return;
+                    }
+                    continue;
+                }
+
                 ApplyBoomerangDamageToEnemy(enemy, enemy.transform.position, moveDir, 1f);
             }
         }
@@ -1899,6 +2246,7 @@ public class BoomerangWeapon : MonoBehaviour
     {
         if (enemy == null) return;
         int id = enemy.GetInstanceID();
+        if (id == hitCasuloThisThrowId) return;
         if (damageScale >= 0.99f)
         {
             if (hitCooldowns.TryGetValue(id, out float cd) && Time.time < cd) return;

@@ -15,27 +15,33 @@ public class SharpBlur : MonoBehaviour
 
     [Header("Ativação & Perseguição")]
     public float activationDistance = 25f;
-    public float chaseSpeed = 7.48f;
+    public float chaseSpeed = 6.4f;
 
     [Header("Gatilhos de Ataque (Distâncias)")]
     [Tooltip("Distância máxima para iniciar o Dash e impedir que o player fuja")]
     public float dashTriggerDistance = 15f;
+    [Tooltip("Distância mínima para usar o Dash (abaixo disso ele prefere correr até o melee).")]
+    public float minDashDistance = 3.8f;
     [Tooltip("Distância curta para iniciar ataque corpo a corpo (alinhada com a hitbox frontal)")]
     public float meleeTriggerDistance = 2.5f;
-    [Tooltip("Se o player correr além dessa distância durante o combate, Sharp Blur dá prioridade ao Dash para cortar a fuga")]
+    [Tooltip("Distância de referência para fuga do player (mantida para compatibilidade de prefab).")]
     public float playerEscapeDistance = 5.5f;
-    [Tooltip("Tempo de recarga entre sequências de teleporte/dash")]
-    public float dashCooldown = 3.4f;
+    [Tooltip("Tempo obrigatório correndo/perseguindo entre um Dash e outro.")]
+    public float dashCooldown = 4.8f;
+    [Tooltip("Tempo mínimo correndo atrás do player logo após ativar antes do primeiro Dash.")]
+    public float initialDashDelay = 1.6f;
+    [Tooltip("Tempo mínimo andando após terminar um combo melee antes de poder usar Dash.")]
+    public float postMeleeDashDelay = 2.0f;
 
     [Header("Configurações do Dash")]
     public float dashDistance = 11f;
     public float dashSpeed = 31f;
-    public float pauseBetweenDashes = 0.16f;
+    public float pauseBetweenDashes = 0.42f;
     public float endSequenceRest = 0.5f;
     [Tooltip("Janela vulnerável aberta para o player punir o Sharp Blur após gastar os Dashes.")]
     public float dashPunishWindow = 1.3f;
-    [Range(1, 4)] public int minDashes = 2;
-    [Range(1, 5)] public int maxDashes = 3;
+    [Range(1, 4)] public int minDashes = 1;
+    [Range(1, 5)] public int maxDashes = 1;
     [Tooltip("Chance de dar um dash longo que atravessa o player em vez de parar na frente dele.")]
     [Range(0f, 1f)] public float pierceDashChance = 0.35f;
 
@@ -94,7 +100,7 @@ public class SharpBlur : MonoBehaviour
     public float anticipationTime = 0.26f;
     [Range(0f, 1f)] public float leadPrediction = 0.62f;
     [Tooltip("Se ativo, logo após o combo corpo a corpo ele emenda um Dash para reposicionar e pressionar.")]
-    public bool followUpDashAfterMelee = true;
+    public bool followUpDashAfterMelee = false;
 
     [Header("Dano")]
     public int dashDamage = 15;
@@ -601,6 +607,8 @@ public class SharpBlur : MonoBehaviour
         if (Vector3.Distance(transform.position, playerTransform.position) <= activationDistance)
         {
             hasActivated = true;
+            // Garante que ele corra em direção ao player primeiro em vez de dar dash instantâneo ao ativar
+            nextDashAllowedTime = Time.time + Mathf.Max(0f, initialDashDelay);
             currentState = State.Chasing;
             if (anim != null) anim.SetBool("isChasing", true);
 
@@ -620,8 +628,6 @@ public class SharpBlur : MonoBehaviour
         LookAtPosition(playerTransform.position, 18f);
 
         bool canDash = Time.time >= nextDashAllowedTime;
-        // Se o player tentar correr muito para longe, permite disparar o Dash mais cedo para não deixá-lo fugir fácil
-        bool playerTryingToEscape = distToPlayer >= playerEscapeDistance && Time.time >= nextDashAllowedTime - (dashCooldown * 0.35f);
 
         // Perto do player: sempre golpeia imediatamente (nunca dá dash à queima-roupa).
         if (distToPlayer <= meleeTriggerDistance)
@@ -629,7 +635,7 @@ public class SharpBlur : MonoBehaviour
             wantsChaseMove = false;
             StartCoroutine(MeleeAttackRoutine());
         }
-        else if (distToPlayer <= dashTriggerDistance && (canDash || playerTryingToEscape))
+        else if (canDash && distToPlayer >= minDashDistance && distToPlayer <= dashTriggerDistance)
         {
             wantsChaseMove = false;
             StartCoroutine(DashRoutine());
@@ -680,6 +686,8 @@ public class SharpBlur : MonoBehaviour
 
         if (!isDead)
         {
+            // Impede que dê Dash no frame seguinte ao fim do combo melee — força perseguição a pé primeiro
+            nextDashAllowedTime = Mathf.Max(nextDashAllowedTime, Time.time + Mathf.Max(0f, postMeleeDashDelay));
             currentState = State.Chasing;
             if (anim != null) anim.SetBool("isChasing", true);
         }
@@ -836,13 +844,13 @@ public class SharpBlur : MonoBehaviour
 
         if (anim != null) anim.SetBool("isChasing", false);
 
-        int bonusDashes = isBuffed ? Mathf.Max(0, tunerBonusDashes) : 0;
-        int effMinDashes = minDashes + bonusDashes;
+        int bonusDashes = (isBuffed ? Mathf.Max(0, tunerBonusDashes) : 0) + (IsElite ? 1 : 0);
+        int effMinDashes = Mathf.Max(1, minDashes);
         int effMaxDashes = Mathf.Max(effMinDashes, maxDashes + bonusDashes);
         float effAnticipation = GetEffectiveAnticipationTime();
 
         int numberOfDashes = fromMeleeFollowUp
-            ? Random.Range(1, Mathf.Max(2, effMaxDashes))
+            ? 1
             : Random.Range(effMinDashes, effMaxDashes + 1);
 
         for (int i = 0; i < numberOfDashes; i++)
@@ -889,8 +897,6 @@ public class SharpBlur : MonoBehaviour
             yield return StartCoroutine(ExecuteMeleeCombo());
         }
 
-        nextDashAllowedTime = Time.time + dashCooldown;
-
         // Janela clara para o player punir o Sharp Blur após uma sequência de Dash
         if (!isDead)
         {
@@ -903,6 +909,8 @@ public class SharpBlur : MonoBehaviour
 
         if (!isDead)
         {
+            // Cooldown começa a contar ao voltar a perseguir, garantindo que ele realmente corra atrás do player entre dashes
+            nextDashAllowedTime = Time.time + dashCooldown;
             currentState = State.Chasing;
             if (anim != null) anim.SetBool("isChasing", true);
         }
