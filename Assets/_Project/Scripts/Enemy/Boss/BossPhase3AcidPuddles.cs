@@ -38,7 +38,10 @@ public class BossPhase3AcidPuddles : MonoBehaviour
     public BossController bossController;
 
     [Header("Spawn Aleatório — Sob o Player")]
-    [Tooltip("Intervalo mínimo (segundos) entre spawns aleatórios de poças ácidas.")]
+    [Tooltip("Desativado na repaginação: poças da Fase 3 nascem de ações legíveis do Boss (Cuspe Ácido, Uppercut Elástico e Pulso de Esporos).")]
+    public bool enablePassiveRandomSpawns = false;
+
+    [Tooltip("Intervalo mínimo (segundos) entre spawns aleatórios de poças ácidas (apenas se enablePassiveRandomSpawns estiver ativo).")]
     public float spawnIntervalMin = 3f;
 
     [Tooltip("Intervalo máximo (segundos) entre spawns aleatórios de poças ácidas.")]
@@ -72,14 +75,20 @@ public class BossPhase3AcidPuddles : MonoBehaviour
 
         phase3Modifiers = GetComponent<BossPhase3Modifiers>();
 
-        // Fallback: carrega da pasta Resources se a referência se perder por override de prefab aninhado
+        // Fallback 1: reutiliza o prefab de poça ácida já configurado no BossController (funciona em Build!)
+        if (acidPuddlePrefab == null && bossController != null && bossController.acidPuddlePrefabForSpit != null)
+        {
+            acidPuddlePrefab = bossController.acidPuddlePrefabForSpit;
+        }
+
+        // Fallback 2: carrega da pasta Resources se a referência ainda estiver nula
         if (acidPuddlePrefab == null)
         {
             acidPuddlePrefab = Resources.Load<GameObject>("Acid Puddle VFX");
             if (acidPuddlePrefab != null)
                 Debug.Log("[Phase3AcidPuddles] Prefab carregado via Resources.Load.");
             else
-                Debug.LogError("[Phase3AcidPuddles] ❌ Prefab não encontrado em Resources/Acid Puddle VFX — mova o prefab para Assets/_Project/Resources/");
+                Debug.LogWarning("[Phase3AcidPuddles] ⚠️ Prefab não encontrado — atribua acidPuddlePrefab ou acidPuddlePrefabForSpit no BossController.");
         }
 
         Debug.Log($"[Phase3AcidPuddles] Awake em '{gameObject.name}' (ID:{gameObject.GetInstanceID()}) | acidPuddlePrefab: {(acidPuddlePrefab != null ? acidPuddlePrefab.name : "NULL ⚠️")}");
@@ -130,10 +139,13 @@ public class BossPhase3AcidPuddles : MonoBehaviour
         else
             Debug.LogWarning("[Phase3AcidPuddles] ⚠️ Player não encontrado pela tag 'Player'!");
 
-        randomSpawnCoroutine = StartCoroutine(RandomPuddleSpawnRoutine());
+        if (enablePassiveRandomSpawns)
+        {
+            randomSpawnCoroutine = StartCoroutine(RandomPuddleSpawnRoutine());
+        }
 
         if (showDebugLog)
-            Debug.Log("[Phase3AcidPuddles] 🧪 Sistema de poças ácidas ativado!");
+            Debug.Log($"[Phase3AcidPuddles] 🧪 Sistema de poças ácidas pronto (spawn passivo aleatório: {enablePassiveRandomSpawns}).");
     }
 
     private void StopAllPhase3Coroutines()
@@ -158,13 +170,15 @@ public class BossPhase3AcidPuddles : MonoBehaviour
 
         while (phase3Active)
         {
-            float interval = Random.Range(spawnIntervalMin, spawnIntervalMax);
+            float cdMult = phase3Modifiers != null ? phase3Modifiers.AttackCooldownMultiplier : 1f;
+            float interval = Mathf.Max(2.2f, Random.Range(spawnIntervalMin, spawnIntervalMax) * cdMult);
             if (showDebugLog) Debug.Log($"[Phase3AcidPuddles] Próxima poça em {interval:F1}s | Ativas: {AcidPuddle.ActiveCount}/{maxSimultaneousPuddles} | PlayerNull: {playerTransform == null}");
             yield return new WaitForSeconds(interval);
 
             if (!phase3Active) yield break;
             if (IsBossPaused()) { Debug.Log("[Phase3AcidPuddles] Boss pausado, pulando spawn."); continue; }
 
+            if (playerTransform == null && bossController != null) playerTransform = bossController.playerTransform;
             SpawnPuddleAt(GetPlayerPosition());
         }
     }
@@ -173,9 +187,10 @@ public class BossPhase3AcidPuddles : MonoBehaviour
     // SPAWNER
     // =====================================================
 
-    private void SpawnPuddleAt(Vector3 position)
+    public void SpawnPuddleAt(Vector3 position)
     {
-        Debug.Log($"[Phase3AcidPuddles] SpawnPuddleAt chamado | obj='{gameObject.name}'(ID:{gameObject.GetInstanceID()}) | prefab={( acidPuddlePrefab != null ? acidPuddlePrefab.name : "NULL")} | Ativas={AcidPuddle.ActiveCount}/{maxSimultaneousPuddles} | pos={position}");
+        if (showDebugLog)
+            Debug.Log($"[Phase3AcidPuddles] SpawnPuddleAt chamado | obj='{gameObject.name}'(ID:{gameObject.GetInstanceID()}) | prefab={(acidPuddlePrefab != null ? acidPuddlePrefab.name : "NULL")} | Ativas={AcidPuddle.ActiveCount}/{maxSimultaneousPuddles} | pos={position}");
 
         if (acidPuddlePrefab == null)
         {

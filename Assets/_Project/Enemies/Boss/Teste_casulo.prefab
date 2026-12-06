@@ -4166,7 +4166,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 8fe556e47296c3a4ca241ee971cafe5c, type: 3}
       propertyPath: m_TagString
-      value: Untagged
+      value: Enemy
       objectReference: {fileID: 0}
     - target: {fileID: 1151388028547126963, guid: 8fe556e47296c3a4ca241ee971cafe5c, type: 3}
       propertyPath: m_LocalScale.x
@@ -4245,8 +4245,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.7256265, y: 2.6187513, z: 1.613961}
-  m_Center: {x: -0.023551147, y: 0.9093747, z: 0.03886032}
+  m_Size: {x: 0.92, y: 1.0, z: 0.92}
+  m_Center: {x: 0, y: 0.5, z: 0}
 --- !u!114 &5089757465101268226
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4271,12 +4271,12 @@ MonoBehaviour:
   animacaoAgachadaState: Crouch
   rochaOrbitantePrefab: {fileID: 6117985332304261264, guid: 7881e80e50989f34385dd31bddb7364b, type: 3}
   quantidadeRochasGeocinese: 3
-  raioOrbitaRochas: 4.2
-  alturaDoChaoRochas: 2.2
-  velocidadeOrbitaMinima: 35
-  velocidadeOrbitaMaxima: 220
-  vfxKnockbackPrefab: {fileID: 7318078104736055304, guid: 903a5110c1fe43f409c259ad7e9dd16b, type: 3}
-  vfxMortePrefab: {fileID: 7318078104736055304, guid: 903a5110c1fe43f409c259ad7e9dd16b, type: 3}
+  raioOrbitaRochas: 3.65
+  alturaDoChaoRochas: 1.65
+  velocidadeOrbitaMinima: 45
+  velocidadeOrbitaMaxima: 155
+  vfxKnockbackPrefab: {fileID: 0}
+  vfxMortePrefab: {fileID: 0}
 --- !u!114 &-8560411652331552863
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4295,8 +4295,8 @@ MonoBehaviour:
   healthBarSlider: {fileID: 0}
   normalColor: {r: 1, g: 0, b: 0, a: 1}
   buffedColor: {r: 0, g: 1, b: 1, a: 1}
-  floatingDamageTextPrefab: {fileID: 0}
-  textOffset: {x: 0, y: 2, z: 0}
+  floatingDamageTextPrefab: {fileID: 119183615461286708, guid: e1f50e2f4933445c94ed847caa8c7a3c, type: 3}
+  textOffset: {x: 0, y: 4.2, z: 0}
   hitColor: {r: 1, g: 0, b: 0, a: 1}
   hitFlashTime: 0.2
   isInvulnerable: 0

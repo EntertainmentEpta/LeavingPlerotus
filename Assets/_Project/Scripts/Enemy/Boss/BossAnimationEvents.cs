@@ -269,13 +269,4 @@ public class BossAnimationEvents : MonoBehaviour
         var boss = GetBoss();
         if (boss != null) boss.PlayHitSound();
     }
-
-    private void OnAnimatorMove()
-    {
-        var boss = GetBoss();
-        if (boss != null)
-        {
-            boss.OnChildAnimatorMove(GetComponent<Animator>());
-        }
-    }
 }

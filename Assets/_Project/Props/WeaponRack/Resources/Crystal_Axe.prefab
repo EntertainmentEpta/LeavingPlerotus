@@ -158,7 +158,7 @@ TrailRenderer:
   m_MinVertexDistance: 0.05
   m_MaskInteraction: 0
   m_Autodestruct: 0
-  m_Emitting: 1
+  m_Emitting: 0
   m_ApplyActiveColorSpace: 1
 --- !u!1 &4342564630277599773
 GameObject:

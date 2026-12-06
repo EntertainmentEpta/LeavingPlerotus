@@ -428,6 +428,15 @@ public class DummyHealth : MonoBehaviour
         if (isInvulnerable) return;
         if (CurrentHealth <= 0) return;
 
+        // Boss Fase 3: chance equilibrada de Bloqueio (com risco de errar timing!) ou Esquiva contra armas à distância (Pistola/Bumerangue)
+        if (!isPoison && bossController != null && bossController.CurrentPhase == 3)
+        {
+            int interceptedDmg = bossController.TryInterceptPhase3IncomingHit(damage, isProjectile, out bool forceGuardBreakCrit);
+            if (interceptedDmg <= 0) return;
+            damage = interceptedDmg;
+            if (forceGuardBreakCrit) isCritical = true;
+        }
+
         // Ao ser atingido pelo jogador, garante registro imediato no Bestiario
         if (BestiarioManager.instancia != null && !BestiarioManager.IsInimigoInvalido(gameObject.name))
         {
@@ -442,6 +451,13 @@ public class DummyHealth : MonoBehaviour
         if (isProjectile && projectileResistance > 0f)
         {
             damage = Mathf.Max(1, Mathf.RoundToInt(damage * (1f - projectileResistance)));
+        }
+
+        // Boss: Núcleo vulnerável exposto após Quebra de Postura (Poise Break) recebe +50% de dano real
+        if (bossController != null && bossController.isVulnerableCoreExposed)
+        {
+            damage = Mathf.RoundToInt(damage * 1.50f);
+            isCritical = true;
         }
 
         Debug.Log($"💥 [DAMAGE LOG] {gameObject.name} recebeu {damage} de dano! (HP antes: {CurrentHealth}/{maxHealth} -> HP restante: {Mathf.Max(0, CurrentHealth - damage)})");
@@ -508,9 +524,29 @@ public class DummyHealth : MonoBehaviour
             }
         }
 
-        if (floatingDamageTextPrefab != null)
+        bool suppressHiddenBossPhase1Popup = bossController != null && bossController.CurrentPhase == 1;
+        if (!suppressHiddenBossPhase1Popup && floatingDamageTextPrefab != null)
         {
-            GameObject textObject = Instantiate(floatingDamageTextPrefab, transform.position + textOffset, Quaternion.identity);
+            Vector3 spawnPos = transform.position + textOffset;
+            // Para alvos grandes (Casulo / Boss), puxa o número de dano para a frente da casca na direção da câmera
+            // mantendo na altura visível (nunca enterrado dentro do cristal nem fora do topo da tela!)
+            CristalCasulo casuloComp = GetComponent<CristalCasulo>();
+            if (bossController != null || casuloComp != null)
+            {
+                Camera mainCam = Camera.main;
+                if (mainCam != null)
+                {
+                    Vector3 toCam = mainCam.transform.position - spawnPos;
+                    toCam.y = 0f;
+                    if (toCam.sqrMagnitude > 0.01f)
+                    {
+                        float pullDist = casuloComp != null ? 3.2f : 2.0f;
+                        spawnPos += toCam.normalized * pullDist;
+                    }
+                }
+            }
+
+            GameObject textObject = Instantiate(floatingDamageTextPrefab, spawnPos, Quaternion.identity);
             FloatingDamageText dmgScript = textObject.GetComponent<FloatingDamageText>();
             if (dmgScript != null)
             {
@@ -769,7 +805,8 @@ public class DummyHealth : MonoBehaviour
         List<Renderer> filtered = new List<Renderer>(all.Length);
         for (int i = 0; i < all.Length; i++)
         {
-            if (all[i] is MeshRenderer || all[i] is SkinnedMeshRenderer)
+            if ((all[i] is MeshRenderer || all[i] is SkinnedMeshRenderer) &&
+                !all[i].gameObject.name.EndsWith("_XRaySilhouette"))
             {
                 filtered.Add(all[i]);
             }

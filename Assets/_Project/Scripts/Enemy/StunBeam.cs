@@ -110,7 +110,7 @@ public class StunBeam : MonoBehaviour
         );
     }
 
-    public static void ApplyStunInArea(Vector3 center, float areaRadius, float duration)
+    public static bool ApplyStunInArea(Vector3 center, float areaRadius, float duration)
     {
         Vector3 flatCenter = new Vector3(center.x, 0f, center.z);
         Collider[] hits = Physics.OverlapSphere(center + Vector3.up * 1.0f, areaRadius + 1.5f);
@@ -125,10 +125,12 @@ public class StunBeam : MonoBehaviour
             PlayerHealth playerHealth = hit.GetComponent<PlayerHealth>() ?? hit.GetComponentInParent<PlayerHealth>();
             if (playerHealth != null)
             {
+                bool wasAlreadyStunned = playerHealth.isStunned;
                 playerHealth.ApplyStun(duration);
-                break;
+                return !wasAlreadyStunned && playerHealth.isStunned;
             }
         }
+        return false;
     }
 
     void OnDrawGizmosSelected()

@@ -1,98 +1,67 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// Controlador da Invisibilidade do Boss Cromatico - Fase 2
+/// Fase 2 — Caçada dos Espelhos (Refração Prismática)
 ///
-/// COMPORTAMENTO:
-///   1. Ativa APENAS durante a Fase 2, nos limiares de HP configurados no Inspector
-///   2. Quando invisivel: o boss foge do player, spawna mobs e invoca pilares/prisoes
-///   3. Cancelada automaticamente apos o tempo configurado OU se o player acertar o boss
-///   4. O boss fica VULNERAVEL durante a invisibilidade (pode tomar dano)
-///
-/// INSPECTOR:
-///   - refractionThresholds: porcentagens de HP que ativam a invisibilidade
-///   - maxRefractionUses: quantas vezes o boss pode ficar invisivel
+///  • Ativa em thresholds de HP na Fase 2 (56% e 43%) ou sob demanda no Sandbox (F8).
+///  • Gera 3 Espelhos IDÊNTICOS em triângulo amplo (9.0m) ao redor do jogador — SEM indicação
+///    visual entregando qual dos 3 é o verdadeiro!
+///  • O Boss real já fica vulnerável durante o preparo: se o jogador adivinhar/acertar ou der
+///    Dash Perfeito no ataque da emboscada, QUEBRA A REFRAÇÃO com Poise Break + Stagger!
+///  • Ao se materializar, a IA avalia a distância real do player e escolhe o golpe certo:
+///    Giro 360°, Swipe, Punch ou Stomp!
 /// </summary>
 [RequireComponent(typeof(BossController))]
 [AddComponentMenu("Boss/BossPhase2_Refraction")]
 public class BossPhase2_Refraction : MonoBehaviour
 {
-    // -- Referencias
     private BossController bossController;
     private DummyHealth health;
     private NavMeshAgent agent;
     private Transform playerTransform;
     private Renderer[] renderers;
-    private List<MaterialData> originalMaterialData = new List<MaterialData>();
 
-    // -- Configuracao (Inspector)
-    [Header("Invisibilidade -- Configuracao")]
-    [Tooltip("Numero maximo de vezes que o boss pode ficar invisivel durante a Fase 2")]
-    public int maxRefractionUses = 1;
+    [Header("Caçada dos Espelhos — Configuração")]
+    public int maxRefractionUses = 2;
+    public float[] refractionThresholds = { 0.56f, 0.43f };
+    public int ambushWavesPerUse = 2;
 
-    [Tooltip("Duração máxima em segundos da invisibilidade antes de reaparecer automaticamente")]
-    public float refractionDuration = 6.0f;
+    [Tooltip("Raio fechado do triângulo de espelhos ao redor do jogador (metros) para que TODOS os ataques alcancem quem ficar parado!")]
+    public float mirrorRingRadius = 5.4f;
 
-    [Tooltip("Tempo para o boss sumir (fade out)")]
-    public float fadeOutTime = 0.4f;
+    [Tooltip("Tempo ágil de tensão com os 3 espelhos idênticos antes do real se revelar e golpear.")]
+    public float mirrorAnticipationTime = 0.72f;
 
-    [Tooltip("Tempo para o boss reaparecer (fade in)")]
-    public float fadeInTime = 0.7f;
+    [Header("Visual Prismático (Idêntico nos 3 Espelhos!)")]
+    public Color unifiedMirrorColor = new Color(0.55f, 0.72f, 1f, 0.68f);
 
-    [Header("Limiares de HP para Ativar Invisibilidade")]
-    [Tooltip("Porcentagens de HP (0.0 a 1.0) nas quais a invisibilidade e ativada. Ex: 0.55 = 55% de HP total.")]
-    public float[] refractionThresholds = { 0.55f };
-
-    [Tooltip("Distancia que o boss tenta fugir do player durante a invisibilidade")]
-    public float fleeDistance = 12f;
-
-    [Tooltip("Com qual frequencia (segundos) o boss tenta se reposicionar enquanto invisivel")]
-    public float repositionInterval = 2.5f;
-
-    [Header("Ataques durante Invisibilidade")]
-    [Tooltip("Com qual frequencia (segundos) o boss spawna mobs aceleradamente enquanto invisivel")]
-    public float mobSpawnInterval = 2.5f;
-
-    [Tooltip("Com qual frequencia (segundos) o boss invoca pilares enquanto invisivel")]
-    public float pilarSpawnInterval = 5f;
-
-    [Header("Efeito Visual")]
-    [Tooltip("Cor do brilho na borda durante invisibilidade")]
-    public Color refractionGlowColor = new Color(0.5f, 0.8f, 1f, 0.3f);
+    [Header("Pose Congelada de Prévia nos 3 Espelhos (~30% do Ataque)")]
+    [Tooltip("Frame normalizado (0.0 a 0.55) congelado nos 3 hologramas quando o golpe for STOMP (ex: 0.28 = pé erguido no ar!).")]
+    [Range(0.05f, 0.55f)] public float stompPreviewNormalizedTime = 0.28f;
+    [Tooltip("Frame normalizado congelado nos 3 hologramas quando o golpe for SWIPE.")]
+    [Range(0.05f, 0.55f)] public float swipePreviewNormalizedTime = 0.28f;
+    [Tooltip("Frame normalizado congelado nos 3 hologramas quando o golpe for PUNCH.")]
+    [Range(0.05f, 0.55f)] public float punchPreviewNormalizedTime = 0.34f;
+    [Tooltip("Frame normalizado congelado nos 3 hologramas quando o golpe for GIRO 360°.")]
+    [Range(0.05f, 0.55f)] public float spin360PreviewNormalizedTime = 0.25f;
 
     [Header("Debug")]
     public bool showDebugLog = true;
 
-    // -- Estado Interno
     private int refractionUsesRemaining;
     private int nextThresholdIndex = 0;
     private bool isRefracting = false;
-
-    [Header("Invisibilidade e Teleporte Tático")]
-    [Tooltip("Tempo de invulnerabilidade garantida ao entrar na invisibilidade (segundos).")]
-    public float stealthGracePeriod = 2.8f;
-    private bool isInStealthGracePeriod = false;
-    public bool IsRefracting => isRefracting;
     private bool isPhase2Active = false;
+    private bool canBeBrokenByHit = false;
+    private bool isAmbushAttacking = false;
     private Coroutine refractionCoroutine;
-    private float originalAgentSpeed = -1f;
+    private readonly List<GameObject> spawnedMirrorObjects = new List<GameObject>();
 
-    // -- Cache para restaurar materiais
-    private struct MaterialData
-    {
-        public Material material;
-        public Color originalColor;
-        public Color originalBaseColor;
-        public bool hasColor;
-        public bool hasBaseColor;
-        public float originalAlpha;
-        public int originalRenderQueue;
-        public Shader originalShader;
-    }
+    public bool IsRefracting => isRefracting;
+    public bool IsAmbushActive => isRefracting && (canBeBrokenByHit || isAmbushAttacking);
 
     void Awake()
     {
@@ -120,8 +89,7 @@ public class BossPhase2_Refraction : MonoBehaviour
     void Start()
     {
         refractionUsesRemaining = maxRefractionUses;
-        renderers = GetComponentsInChildren<Renderer>();
-        CacheOriginalMaterials();
+        renderers = CollectPhase2Renderers();
 
         if (bossController != null)
         {
@@ -130,47 +98,32 @@ public class BossPhase2_Refraction : MonoBehaviour
         }
     }
 
-    private float visiblePilarTimer = 2.0f;
+    private Renderer[] CollectPhase2Renderers()
+    {
+        Transform root = (bossController != null && bossController.visualPhase2 != null)
+            ? bossController.visualPhase2.transform
+            : transform;
+        Renderer[] found = root.GetComponentsInChildren<Renderer>(true);
+        List<Renderer> filtered = new List<Renderer>(found.Length);
+        foreach (Renderer r in found)
+        {
+            if (r == null || r is ParticleSystemRenderer || r is TrailRenderer || r.gameObject == gameObject) continue;
+            if (r.gameObject.name.EndsWith("_XRaySilhouette")) continue;
+            if (bossController != null && bossController.visualPhase3 != null && r.transform.IsChildOf(bossController.visualPhase3.transform))
+                continue;
+            filtered.Add(r);
+        }
+        return filtered.ToArray();
+    }
 
     void Update()
     {
         if (bossController == null) bossController = GetComponent<BossController>();
         if (bossController == null || bossController.IsDead || bossController.IsStunned) return;
 
-        if (isPhase2Active)
+        if (isPhase2Active && !isRefracting)
         {
-            if (!isRefracting)
-            {
-                CheckRefractionThreshold();
-
-                // Enquanto visível na Fase 2, invoca magias e combos apenas quando estiver LIVRE (sem sobreposição) e sem IA congelada
-                if (bossController != null && bossController.CanInitiateAction && !bossController.OverrideMovement)
-                {
-                    visiblePilarTimer -= Time.deltaTime;
-                    if (visiblePilarTimer <= 0f)
-                    {
-                        visiblePilarTimer = 5.0f;
-                        float rnd = UnityEngine.Random.value;
-                        if (rnd < 0.20f && bossController != null)
-                        {
-                            bossController.PerformBossSpellWide(); // Super Ataque Raro 360° de Espinhos!
-                        }
-                        else if (rnd < 0.50f && bossController != null)
-                        {
-                            bossController.ExecuteTrapAndStompCombo(); // Combo Inteligente: Prende e Pisa!
-                        }
-                        else if (rnd < 0.75f && bossController != null)
-                        {
-                            bossController.PerformGolemStunCast(); // Stun do Céu no Player!
-                        }
-                        else
-                        {
-                            BossPhase1_MestreDoSolo mestre = GetComponent<BossPhase1_MestreDoSolo>();
-                            if (mestre != null && !mestre.ExistemPilaresNaCena()) mestre.InvocarPrisaoForado();
-                        }
-                    }
-                }
-            }
+            CheckRefractionThreshold();
         }
     }
 
@@ -187,58 +140,76 @@ public class BossPhase2_Refraction : MonoBehaviour
             isPhase2Active = true;
             nextThresholdIndex = 0;
             refractionUsesRemaining = maxRefractionUses;
-            if (isRefracting) CancelRefraction();
-            if (showDebugLog) Debug.Log("[BossPhase2] Fase 2 ATIVA -- Boss visivel, lutando normalmente ate o threshold de refração!");
+            if (isRefracting) CancelRefraction(wasBroken: false);
         }
         else
         {
             isPhase2Active = false;
-            if (isRefracting) CancelRefraction();
-            if (showDebugLog) Debug.Log("[BossPhase2] Fase 2 DESATIVADA.");
+            if (isRefracting) CancelRefraction(wasBroken: false);
         }
     }
 
     void OnBossDefeated()
     {
-        if (isRefracting) CancelRefraction();
         isPhase2Active = false;
+        if (isRefracting) CancelRefraction(wasBroken: false);
     }
 
-    void CheckRefractionThreshold()
+    private void CheckRefractionThreshold()
     {
         if (refractionUsesRemaining <= 0) return;
-        if (nextThresholdIndex >= refractionThresholds.Length) return;
-        if (health == null) return;
+        if (refractionThresholds == null || nextThresholdIndex >= refractionThresholds.Length) return;
+        if (health == null || bossController == null || !bossController.CanInitiateAction || bossController.OverrideMovement) return;
 
-        float healthPercent = bossController.HealthPercent;
-        float currentThreshold = refractionThresholds[nextThresholdIndex];
-
-        if (healthPercent <= currentThreshold)
+        if (bossController.HealthPercent <= refractionThresholds[nextThresholdIndex])
         {
             nextThresholdIndex++;
             refractionUsesRemaining--;
-            ActivateRefraction();
+            StartRefractionHunt();
         }
     }
 
-    void ActivateRefraction()
+    public void TriggerRefractionForSandbox()
     {
-        if (isRefracting) return;
-        refractionCoroutine = StartCoroutine(RefractionRoutine());
+        if (bossController == null) bossController = GetComponent<BossController>();
+        if (bossController == null || bossController.IsDead) return;
+        isPhase2Active = true;
+        if (isRefracting) CancelRefraction(wasBroken: false);
+        StartRefractionHunt();
+    }
 
-        int useNumber = maxRefractionUses - refractionUsesRemaining;
-        if (showDebugLog)
-            Debug.Log(string.Format("[BossPhase2] Invisibilidade ATIVADA! (uso {0}/{1}, HP: {2}%)", useNumber, maxRefractionUses, (int)(bossController.HealthPercent * 100)));
+    private void StartRefractionHunt()
+    {
+        if (isRefracting || bossController == null) return;
+        refractionCoroutine = StartCoroutine(MirrorHuntRoutine());
     }
 
     private void OnTookDamage()
     {
-        if (!isRefracting || isInStealthGracePeriod) return;
-        if (showDebugLog) Debug.Log("[BossPhase2] Boss atingido durante invisibilidade! REVELADO!");
-        CancelRefraction();
+        if (!isRefracting || !canBeBrokenByHit) return;
+        if (showDebugLog) Debug.Log("[BossPhase2] 💎 REFRAÇÃO QUEBRADA POR GOLPE NO ESPELHO REAL!");
+        BreakRefractionWithStagger();
     }
 
-    void CancelRefraction()
+    public void NotifyAmbushPerfectDodged()
+    {
+        if (!isRefracting || (!isAmbushAttacking && !canBeBrokenByHit)) return;
+        if (showDebugLog) Debug.Log("[BossPhase2] ⚡ REFRAÇÃO QUEBRADA POR DASH PERFEITO NA EMBOSCADA!");
+        BreakRefractionWithStagger();
+    }
+
+    private void BreakRefractionWithStagger()
+    {
+        CancelRefraction(wasBroken: true);
+        if (bossController != null && !bossController.IsDead)
+        {
+            VFXManager.Play(VFXType.ImpactFrame, transform.position + Vector3.up * 1.4f, Quaternion.identity);
+            VFXManager.Play(VFXType.ImpactEyeCandy, transform.position + Vector3.up * 1.4f, Quaternion.identity);
+            bossController.TriggerPoiseBreak(2.6f);
+        }
+    }
+
+    public void CancelRefraction(bool wasBroken = false)
     {
         if (refractionCoroutine != null)
         {
@@ -246,159 +217,205 @@ public class BossPhase2_Refraction : MonoBehaviour
             refractionCoroutine = null;
         }
 
-        isRefracting = false;
-        isInStealthGracePeriod = false;
-        if (health != null) health.isInvulnerable = false;
-        bossController.SetRefraction(false);
+        CleanupMirrorObjects();
 
-        RestoreOriginalMaterials();
-        SetMaterialsTransparent(false);
+        isRefracting = false;
+        canBeBrokenByHit = false;
+        isAmbushAttacking = false;
+
+        if (health != null && (bossController == null || !bossController.IsDead)) health.isInvulnerable = false;
         SetRenderersVisibility(true);
+
+        if (bossController != null)
+        {
+            bossController.RestoreAnimatorSpeedAfterMirrorPreview();
+            bossController.SetRefraction(false);
+            bossController.EndExternalRefractionAmbush(wasBroken);
+        }
 
         if (agent != null && agent.enabled)
         {
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 5.0f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 6.0f, NavMesh.AllAreas))
             {
                 agent.Warp(hit.position);
             }
-            if (agent.isOnNavMesh && bossController != null && bossController.CanInitiateAction) agent.isStopped = false;
-            if (originalAgentSpeed > 0f) agent.speed = originalAgentSpeed;
+            agent.updatePosition = true;
+            agent.updateRotation = true;
         }
     }
 
-    IEnumerator RefractionRoutine()
+    private IEnumerator MirrorHuntRoutine()
     {
         isRefracting = true;
-        isInStealthGracePeriod = true;
-        if (health != null) health.isInvulnerable = true;
+        canBeBrokenByHit = false;
+        isAmbushAttacking = false;
+
+        if (playerTransform == null && bossController != null)
+            playerTransform = bossController.playerTransform;
+        if (playerTransform == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) playerTransform = p.transform;
+        }
+
+        bossController.BeginExternalRefractionAmbush();
         bossController.SetRefraction(true);
 
-        // 1. Teleporte Tático para local próximo (8.5 a 13 metros) no NavMesh
-        Vector3 departurePos = transform.position;
-        Vector3 playerPos = playerTransform != null ? playerTransform.position : departurePos;
-        Vector3 teleportDest = departurePos;
+        int waves = Mathf.Max(1, ambushWavesPerUse);
 
-        for (int attempt = 0; attempt < 12; attempt++)
+        for (int wave = 0; wave < waves; wave++)
         {
-            float rndAngle = UnityEngine.Random.Range(0f, 360f) * Mathf.Deg2Rad;
-            float rndDist = UnityEngine.Random.Range(8.5f, 13.0f);
-            Vector3 candidate = playerPos + new Vector3(Mathf.Cos(rndAngle) * rndDist, 0f, Mathf.Sin(rndAngle) * rndDist);
-            if (UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit navHit, 5.0f, UnityEngine.AI.NavMesh.AllAreas))
+            if (!isRefracting || bossController.IsDead || bossController.IsStunned || !isPhase2Active)
+                yield break;
+
+            // 1. Flash Prismático rápido de desaparecimento (0.42s)
+            if (health != null) health.isInvulnerable = true;
+            canBeBrokenByHit = false;
+            isAmbushAttacking = false;
+
+            VFXManager.Play(VFXType.ImpactFrame, transform.position + Vector3.up * 1.3f, Quaternion.identity);
+            bossController.PlayRefractionSound();
+            SetRenderersVisibility(false);
+
+            if (agent != null && agent.enabled && agent.isOnNavMesh)
             {
-                teleportDest = navHit.position;
-                break;
+                agent.isStopped = true;
+                agent.velocity = Vector3.zero;
             }
-        }
 
-        VFXManager.Play(VFXType.ImpactFrame, departurePos + Vector3.up * 1.0f, Quaternion.identity);
+            yield return new WaitForSeconds(0.28f);
+            if (!isRefracting || bossController.IsDead || bossController.IsStunned) yield break;
 
-        if (agent != null && agent.enabled)
-        {
-            agent.Warp(teleportDest);
-        }
-        else
-        {
-            transform.position = teleportDest;
-        }
+            // 2. Triângulo agressivo (5.4m) ao redor do player no NavMesh — ficar parado é punido!
+            Vector3 center = playerTransform != null ? playerTransform.position : transform.position;
+            Vector3[] slots = ComputeMirrorTriangleSlots(center, mirrorRingRadius);
+            int realIndex = Random.Range(0, slots.Length);
+            Vector3 realPos = slots[realIndex];
 
-        SetRenderersVisibility(false);
+            Vector3 dirToPlayer = Vector3.ProjectOnPlane(center - realPos, Vector3.up);
+            if (dirToPlayer.sqrMagnitude < 0.001f) dirToPlayer = transform.forward;
+            dirToPlayer.Normalize();
+            Quaternion realRot = Quaternion.LookRotation(dirToPlayer, Vector3.up);
 
-        BossPhase1_MobSpawner mobSpawner = GetComponent<BossPhase1_MobSpawner>();
-        BossPhase1_MestreDoSolo mestre = GetComponent<BossPhase1_MestreDoSolo>();
+            if (agent != null && agent.enabled)
+                agent.Warp(realPos);
+            else
+                transform.position = realPos;
+            transform.rotation = realRot;
 
-        if (agent != null && agent.enabled)
-        {
-            originalAgentSpeed = agent.speed;
-            agent.speed = originalAgentSpeed * 1.35f;
-        }
+            if (health != null) health.isInvulnerable = false;
+            canBeBrokenByHit = true;
 
-        float nextMobSpawn = mobSpawnInterval;
-        float nextPilarSpawn = pilarSpawnInterval;
-        float nextReposition = 0.5f;
-        float remainingDuration = refractionDuration;
+            // 3. Pré-escolhe o ataque da emboscada e CONGELA o esqueleto em ~30% da animação
+            //    para que TODOS OS 3 ESPELHOS mostrem a pose do golpe (ex: pé erguido no Stomp!)
+            //    sem revelar qual dos 3 é o real!
+            float plannedDist = Vector3.Distance(
+                new Vector3(realPos.x, 0f, realPos.z),
+                new Vector3(center.x, 0f, center.z));
+            string plannedAttack = bossController.SelectMirrorAmbushAttackByDistance(plannedDist);
+            float previewNorm = GetPreviewNormalizedTime(plannedAttack);
+            bossController.PrepareMirrorPreviewPose(plannedAttack, previewNorm);
 
-        // Duração máxima de refração (ex: 6 segundos). Ao acabar OU tomar dano, o boss é revelado!
-        float graceTimer = stealthGracePeriod;
-
-        while (isRefracting && remainingDuration > 0f)
-        {
-            remainingDuration -= Time.deltaTime;
-
-            if (isInStealthGracePeriod)
+            CleanupMirrorObjects();
+            for (int i = 0; i < slots.Length; i++)
             {
-                graceTimer -= Time.deltaTime;
-                if (graceTimer <= 0f)
+                Vector3 look = Vector3.ProjectOnPlane(center - slots[i], Vector3.up);
+                Quaternion rot = look.sqrMagnitude > 0.001f ? Quaternion.LookRotation(look.normalized, Vector3.up) : Quaternion.identity;
+
+                GameObject holo = bossController.SpawnMirrorHuntHologram(
+                    slots[i],
+                    rot,
+                    mirrorAnticipationTime + 0.06f,
+                    unifiedMirrorColor,
+                    0.66f,
+                    isDecoy: true
+                );
+                if (holo != null) spawnedMirrorObjects.Add(holo);
+            }
+
+            float elapsed = 0f;
+            while (elapsed < mirrorAnticipationTime)
+            {
+                if (!isRefracting || bossController.IsDead || bossController.IsStunned)
                 {
-                    isInStealthGracePeriod = false;
-                    if (health != null) health.isInvulnerable = false;
-                    if (showDebugLog) Debug.Log("[BossPhase2] Janela de graça de stealth encerrada! O Boss agora pode ser revelado se golpeado.");
+                    bossController.RestoreAnimatorSpeedAfterMirrorPreview();
+                    CleanupMirrorObjects();
+                    yield break;
                 }
-            }
-            nextMobSpawn -= Time.deltaTime;
-            nextPilarSpawn -= Time.deltaTime;
-            nextReposition -= Time.deltaTime;
 
-            if (nextReposition <= 0f)
-            {
-                nextReposition = repositionInterval;
-                if (bossController != null && bossController.CanInitiateAction)
-                    StartCoroutine(FleeRoutine());
-            }
-
-            if (nextMobSpawn <= 0f)
-            {
-                nextMobSpawn = mobSpawnInterval;
-                if (mobSpawner != null)
-                    mobSpawner.SpawnWave(BossPhase1_MobSpawner.WaveType.CounterAttack);
-            }
-
-            if (nextPilarSpawn <= 0f && (bossController == null || bossController.CanInitiateAction))
-            {
-                nextPilarSpawn = pilarSpawnInterval;
-                float rnd = UnityEngine.Random.value;
-                if (rnd < 0.20f && bossController != null)
+                elapsed += Time.deltaTime;
+                if (playerTransform != null)
                 {
-                    bossController.PerformBossSpellWide();
+                    Vector3 aim = Vector3.ProjectOnPlane(playerTransform.position - transform.position, Vector3.up);
+                    if (aim.sqrMagnitude > 0.01f)
+                        transform.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
                 }
-                else if (rnd < 0.60f && bossController != null)
-                {
-                    bossController.PerformGolemStunCast();
-                }
-                else if (mestre != null && !mestre.Atacando && !mestre.ExistemPilaresNaCena())
-                {
-                    mestre.InvocarPrisaoForado();
-                }
+                yield return null;
             }
 
-            yield return null;
+            // 4. REVELAÇÃO & CONTINUAÇÃO DIRETA DA POSE (~30% -> IMPACTO RÁPIDO E LEGÍVEL!)
+            CleanupMirrorObjects();
+            SetRenderersVisibility(true);
+            canBeBrokenByHit = false;
+            isAmbushAttacking = true;
+
+            VFXManager.Play(VFXType.WWExplosionVariant1, transform.position + Vector3.up * 0.6f, Quaternion.identity, 0.55f);
+
+            // Continua exatamente da pose congelada dos espelhos (ex: pé já no ar pisa direto no chão!)
+            yield return StartCoroutine(bossController.ExecutePreselectedMirrorAmbushAttack(plannedAttack, previewNorm));
+
+            isAmbushAttacking = false;
+            if (!isRefracting || bossController.IsDead || bossController.IsStunned) yield break;
+
+            if (wave < waves - 1)
+            {
+                yield return new WaitForSeconds(0.34f);
+            }
         }
 
         if (isRefracting)
         {
-            if (showDebugLog) Debug.Log("[BossPhase2] Tempo de refração esgotado! Boss reaparece para combate!");
-            CancelRefraction();
+            if (showDebugLog) Debug.Log("[BossPhase2] Caçada dos Espelhos concluída!");
+            CancelRefraction(wasBroken: false);
         }
     }
 
-    IEnumerator FleeRoutine()
+    private float GetPreviewNormalizedTime(string attackKey)
     {
-        // Se o Boss estiver ocupado conjurando feitiço ou executando golpe, NÃO interrompe nem desliza!
-        if (bossController != null && !bossController.CanInitiateAction) yield break;
-        if (playerTransform == null) yield break;
+        if (attackKey == "bossStomp") return Mathf.Clamp(stompPreviewNormalizedTime, 0.05f, 0.55f);
+        if (attackKey == "bossSwipe") return Mathf.Clamp(swipePreviewNormalizedTime, 0.05f, 0.55f);
+        if (attackKey == "bossPunch") return Mathf.Clamp(punchPreviewNormalizedTime, 0.05f, 0.55f);
+        if (attackKey == "bossSpin360") return Mathf.Clamp(spin360PreviewNormalizedTime, 0.05f, 0.55f);
+        return 0.28f;
+    }
 
-        Vector3 dirAway = (transform.position - playerTransform.position).normalized;
-        Vector3 targetPos = transform.position + dirAway * fleeDistance;
-
-        if (NavMesh.SamplePosition(targetPos, out NavMeshHit navHit, 4.0f, NavMesh.AllAreas))
-            targetPos = navHit.position;
-
-        if (agent != null && agent.enabled && agent.isOnNavMesh && bossController != null && bossController.CanInitiateAction)
+    private Vector3[] ComputeMirrorTriangleSlots(Vector3 center, float radius)
+    {
+        Vector3[] pts = new Vector3[3];
+        float baseAng = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+        for (int i = 0; i < 3; i++)
         {
-            agent.isStopped = false;
-            agent.SetDestination(targetPos);
+            float ang = baseAng + i * (Mathf.PI * 2f / 3f);
+            Vector3 candidate = center + new Vector3(Mathf.Cos(ang) * radius, 0f, Mathf.Sin(ang) * radius);
+            if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 5.5f, NavMesh.AllAreas))
+            {
+                pts[i] = hit.position;
+            }
+            else
+            {
+                pts[i] = new Vector3(candidate.x, transform.position.y, candidate.z);
+            }
         }
+        return pts;
+    }
 
-        yield return null;
+    private void CleanupMirrorObjects()
+    {
+        for (int i = 0; i < spawnedMirrorObjects.Count; i++)
+        {
+            if (spawnedMirrorObjects[i] != null) Destroy(spawnedMirrorObjects[i]);
+        }
+        spawnedMirrorObjects.Clear();
     }
 
     public void SetTemporaryVisibility(bool tempVisible)
@@ -409,98 +426,14 @@ public class BossPhase2_Refraction : MonoBehaviour
     private void SetRenderersVisibility(bool visible)
     {
         if (renderers == null || renderers.Length == 0)
-            renderers = GetComponentsInChildren<Renderer>(true);
+            renderers = CollectPhase2Renderers();
 
         foreach (Renderer rend in renderers)
         {
-            if (rend == null) continue;
-            if (rend is ParticleSystemRenderer) continue;
-            if (rend.gameObject == gameObject) continue; // Ignora o MeshRenderer esférico legado na raiz do Boss!
+            if (rend == null || rend is ParticleSystemRenderer || rend is TrailRenderer) continue;
+            if (rend.gameObject == gameObject) continue;
             if (rend is SkinnedMeshRenderer skinned) skinned.updateWhenOffscreen = true;
             rend.enabled = visible;
         }
     }
-
-    void SetMaterialAlpha(MaterialData data, float alpha)
-    {
-        if (data.material == null) return;
-        if (data.hasColor) { Color c = data.material.color; c.a = alpha; data.material.color = c; }
-        if (data.hasBaseColor) { Color bc = data.material.GetColor("_BaseColor"); bc.a = alpha; data.material.SetColor("_BaseColor", bc); }
-    }
-
-    void CacheOriginalMaterials()
-    {
-        if (renderers == null || renderers.Length == 0)
-            renderers = GetComponentsInChildren<Renderer>(true);
-
-        originalMaterialData.Clear();
-        foreach (Renderer rend in renderers)
-        {
-            if (rend == null) continue;
-            foreach (Material mat in rend.materials)
-            {
-                if (mat == null) continue;
-                MaterialData data = new MaterialData
-                {
-                    material = mat,
-                    hasColor = mat.HasProperty("_Color"),
-                    hasBaseColor = mat.HasProperty("_BaseColor"),
-                    originalRenderQueue = mat.renderQueue,
-                    originalShader = mat.shader,
-                };
-                if (data.hasColor) { data.originalColor = mat.color; data.originalAlpha = mat.color.a; }
-                if (data.hasBaseColor) { data.originalBaseColor = mat.GetColor("_BaseColor"); if (!data.hasColor) data.originalAlpha = data.originalBaseColor.a; }
-                originalMaterialData.Add(data);
-            }
-        }
-    }
-
-    void SetMaterialsTransparent(bool transparent)
-    {
-        foreach (MaterialData data in originalMaterialData)
-        {
-            if (data.material == null) continue;
-            if (transparent)
-            {
-                data.material.SetFloat("_Surface", 1); data.material.SetFloat("_Blend", 0);
-                data.material.SetOverrideTag("RenderType", "Transparent"); data.material.renderQueue = 3000;
-                data.material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                data.material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                data.material.SetInt("_ZWrite", 1); data.material.EnableKeyword("_ALPHABLEND_ON");
-                data.material.DisableKeyword("_ALPHATEST_ON"); data.material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-                data.material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            }
-            else
-            {
-                data.material.shader = data.originalShader; data.material.renderQueue = data.originalRenderQueue;
-                data.material.SetOverrideTag("RenderType", "Opaque");
-                data.material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                data.material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
-                data.material.SetInt("_ZWrite", 1); data.material.DisableKeyword("_ALPHABLEND_ON");
-                data.material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); data.material.SetFloat("_Surface", 0);
-                if (data.material.HasProperty("_EmissionColor")) { data.material.SetColor("_EmissionColor", Color.black); data.material.DisableKeyword("_EMISSION"); }
-            }
-        }
-    }
-
-    void RestoreOriginalMaterials()
-    {
-        foreach (MaterialData data in originalMaterialData)
-        {
-            if (data.material == null) continue;
-            if (data.hasColor) data.material.color = data.originalColor;
-            data.material.renderQueue = data.originalRenderQueue;
-            data.material.shader = data.originalShader;
-            if (data.hasBaseColor) data.material.SetColor("_BaseColor", data.originalBaseColor);
-            if (data.material.HasProperty("_EmissionColor")) { data.material.SetColor("_EmissionColor", Color.black); data.material.DisableKeyword("_EMISSION"); }
-        }
-    }
-
-#if UNITY_EDITOR
-    void OnDrawGizmosSelected()
-    {
-        Gizmos.color = new Color(0f, 1f, 1f, 0.2f);
-        Gizmos.DrawWireSphere(transform.position, fleeDistance);
-    }
-#endif
 }

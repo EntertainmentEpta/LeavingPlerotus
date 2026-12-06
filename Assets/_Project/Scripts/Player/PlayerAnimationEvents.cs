@@ -17,26 +17,10 @@ public class PlayerAnimationEvents : MonoBehaviour
 
     private void OnAnimatorMove()
     {
-        // Durante a Ultimate ou uso da Glaive/Bumerangue, não aplica root motion (evita impulso indesejado no início do charge)
-        PlayerUltimate ult = GetComponentInParent<PlayerUltimate>() ?? GetComponent<PlayerUltimate>();
-        if (ult != null && ult.IsUltimateActive()) return;
-        if (GetActiveBoomerang() != null) return;
-
-        if (anim == null) anim = GetComponent<Animator>();
-        if (playerRb == null) playerRb = GetComponentInParent<Rigidbody>() ?? GetComponent<Rigidbody>();
-
-        if (anim != null && anim.applyRootMotion && playerRb != null)
-        {
-            // Repassa o deslocamento do Root Motion da animação para a física do Rigidbody pai
-            if (anim.deltaPosition.sqrMagnitude > 0.000001f)
-            {
-                playerRb.MovePosition(playerRb.position + anim.deltaPosition);
-            }
-            if (anim.deltaRotation != Quaternion.identity)
-            {
-                playerRb.MoveRotation(playerRb.rotation * anim.deltaRotation);
-            }
-        }
+        // A movimentação e a rotação do jogador são controladas 100% pelo PlayerM (Rigidbody.linearVelocity + LookAtMoveDirection).
+        // NUNCA aplicar anim.deltaRotation / playerRb.MoveRotation aqui, pois isso briga com transform.rotation
+        // e faz o astronauta girar devagar / deslizar de lado ao trocar D <-> A!
+        return;
     }
 
     private void FindAttackScript()
@@ -114,18 +98,22 @@ public class PlayerAnimationEvents : MonoBehaviour
     {
         // Se estiver com a Glaive/Bumerangue (reutilizando o clipe Side da adaga) ou arma à distância, ignora eventos de hitbox melee
         if (!IsMeleeWeaponActive()) return;
+        // Se PrimaryAttackKnife está no MESMO GameObject que o Animator, a Unity já chama PrimaryAttackKnife.EnableHitbox() diretamente!
+        if (attackScript != null && attackScript.gameObject == gameObject) return;
         attackScript.EnableHitbox();
     }
 
     public void DisableHitbox()
     {
         if (!IsMeleeWeaponActive()) return;
+        if (attackScript != null && attackScript.gameObject == gameObject) return;
         attackScript.DisableHitbox();
     }
 
     public void OpenAttackWindow()
     {
         if (!IsMeleeWeaponActive()) return;
+        if (attackScript != null && attackScript.gameObject == gameObject) return;
         attackScript.OpenAttackWindow();
     }
 

@@ -92,6 +92,9 @@ public class BossPhase1_MobSpawner : MonoBehaviour
     public float emergeTime = 0.6f;
 
     [Header("Modo Teste Solo (Sem Mobs)")]
+    [Tooltip("Chave geral de spawn de mobs nas fases do Boss. Desmarque para focar 100% na luta contra o Boss.")]
+    public bool enableMobSpawning = false;
+
     [Tooltip("Quando ativado via Cheat Console (bosssolo), desativa totalmente o spawn de mobs na luta do boss para testes isolados.")]
     public static bool isBossSoloMode = false;
 
@@ -286,7 +289,7 @@ public class BossPhase1_MobSpawner : MonoBehaviour
     /// </summary>
     public void SpawnWave(WaveType waveType)
     {
-        if (isBossSoloMode) return;
+        if (!enableMobSpawning || isBossSoloMode) return;
 
         // Permite spawnar mobs durante a Fase 1 OU durante a Refração/Invisibilidade da Fase 2
         BossPhase2_Refraction refraction = GetComponent<BossPhase2_Refraction>();

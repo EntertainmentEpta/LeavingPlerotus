@@ -24,6 +24,10 @@ public enum VFXType
     PlayerDash,             // VFX de partículas do Dash do Player (speedlines/burst)
     PlayerDashEnhanced,     // VFX de dash melhorado (efeito T4 SharpItem4 — trail enhanced)
     DashExplosion,          // Explosão AoE no final do dash (efeito T4 SharpItem4)
+    AcidSplash,             // Respingo líquido ácido (CFXR Water Splash Smaller)
+    AcidBloodSplash,        // Estouro viscoso ácido (CFXR2 Blood Shape Splash)
+    ToxicPoisonCloud,       // Nuvem de veneno/miasma (CFXR2 Poison Cloud)
+    ToxicSmoke3D,           // Fumaça 3D densa (CFXR Smoke Source 3D)
     Custom                  // VFX avulso/customizado
 }
 
@@ -116,7 +120,11 @@ public class VFXManager : MonoBehaviour
             { VFXType.WWExplosionVariant1, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR2 WW Explosion 1.prefab" },
             { VFXType.DashExplosion, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR2 WW Explosion 1.prefab" },
             { VFXType.PlayerDash, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Nature/CFXR3 Hit Leaves A (Lit).prefab" },
-            { VFXType.PlayerDashEnhanced, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR Explosion 1.prefab" }
+            { VFXType.PlayerDashEnhanced, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR Explosion 1.prefab" },
+            { VFXType.AcidSplash, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Liquids/CFXR Water Splash (Smaller).prefab" },
+            { VFXType.AcidBloodSplash, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Liquids/CFXR2 Blood Shape Splash.prefab" },
+            { VFXType.ToxicPoisonCloud, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Misc/CFXR2 Poison Cloud.prefab" },
+            { VFXType.ToxicSmoke3D, "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Misc/CFXR Smoke Source 3D.prefab" }
         };
 
         foreach (var kvp in defaultPaths)

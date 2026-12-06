@@ -118,7 +118,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 102033f37adfbb54692c4c0efde58ec4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BoomerangShieldVFX
-  shieldCenterOffset: {x: 0, y: 1.32, z: 0.7}
+  shieldCenterOffset: {x: -0.2, y: 1.4, z: 0.5}
   shieldPlaneEuler: {x: 8, y: 0, z: 0}
   orbitAroundPlayerBody: 0
   bodyOrbitRadius: 0.75
@@ -150,7 +150,7 @@ MonoBehaviour:
   currentState: 1
   handMountPosition: {x: 0.02, y: 0.02, z: 0.03}
   handMountRotation: {x: 0, y: 0, z: 90}
-  backMountPosition: {x: 0, y: -0.08, z: -0.20}
+  backMountPosition: {x: 0, y: -0.08, z: -0.2}
   backMountRotation: {x: 0, y: 0, z: 45}
   equippedWorldScale: {x: 0.55, y: 0.55, z: 0.55}
   enableElectricCrystalVariant: 0
@@ -168,8 +168,31 @@ MonoBehaviour:
   minBounces: 0
   maxBounces: 1
   parryWindowDuration: 0.16
+  shieldMaxDuration: 1.15
+  shieldCooldown: 2
+  parrySuccessCooldown: 0.5
+  shieldGuardBreakCooldown: 2.6
+  shieldBlockTimePenalty: 0.55
+  shieldMoveSpeedMultiplier: 0.08
   lockPlayerMovementDuringShield: 0
   shieldAlternateKey: 114
+  alwaysShowCursorWhenEquipped: 1
+  attackStateName: Attack1
+  requireDrawReadyEvent: 1
+  releaseNormalizedTime: 0.352
+  holdAtApexNormalizedTime: 0.3
+  maxHoldDuration: 1.5
+  initialAnticipationSpeed: 1
+  quickTapAnticipationSpeed: 2.85
+  chargeHoldAnticipationSpeed: 0.25
+  throwFollowThroughSpeed: 1.65
+  quickReleaseAfterCommitWindow: 0.28
+  aimingMoveSpeedMultiplier: 0.1
+  minChargeMoveSpeedMultiplier: 0
+  aimIndicatorColor: {r: 0.05, g: 0.75, b: 1, a: 0.22}
+  aimIndicatorWidth: 0.9
+  aimIndicatorGroundOffset: 0.04
+  showAimIndicatorOnlyWhileAttacking: 1
   visualPivot: {fileID: 7667768174599257747}
   modelRoot: {fileID: 920766768195455381}
   anelCentral: {fileID: 7935151202267087133}
@@ -213,7 +236,7 @@ MonoBehaviour:
   weaponType: 4
   equipPosition: {x: 0.02, y: 0.02, z: 0.03}
   equipRotation: {x: 0, y: 0, z: 90}
-  stowedBackPosition: {x: 0, y: -0.08, z: -0.20}
+  stowedBackPosition: {x: 0, y: -0.08, z: -0.2}
   stowedBackRotation: {x: 0, y: 0, z: 45}
   isStowedOnBack: 0
   disableEditorLiveHandSnap: 0

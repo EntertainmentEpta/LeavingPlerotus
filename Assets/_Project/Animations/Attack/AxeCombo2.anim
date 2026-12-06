@@ -25750,7 +25750,7 @@ AnimationClip:
     floatParameter: 0
     intParameter: 0
     messageOptions: 0
-  - time: 0.033333335
+  - time: 0.05
     functionName: EnableHitbox
     data: 
     objectReferenceParameter: {fileID: 0}
@@ -25758,21 +25758,14 @@ AnimationClip:
     intParameter: 0
     messageOptions: 0
   - time: 0.3
-    functionName: OpenAttackWindow
-    data: 
-    objectReferenceParameter: {fileID: 0}
-    floatParameter: 0
-    intParameter: 0
-    messageOptions: 0
-  - time: 0.33333334
     functionName: DisableHitbox
     data: 
     objectReferenceParameter: {fileID: 0}
     floatParameter: 0
     intParameter: 0
     messageOptions: 0
-  - time: 0.46666667
-    functionName: ResetCombo
+  - time: 0.32
+    functionName: OpenAttackWindow
     data: 
     objectReferenceParameter: {fileID: 0}
     floatParameter: 0

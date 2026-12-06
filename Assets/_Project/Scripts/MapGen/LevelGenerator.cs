@@ -169,6 +169,24 @@ public class LevelGenerator : MonoBehaviour
     [Tooltip("Margem (metros) aplicada ao bounds check. Aumente se salas legítimas forem descartadas (falso positivo). Diminua se ainda houver colisões.")]
     public float overlapTolerance = 0.5f;
 
+    [Header("Dither Fade nas Paredes Altas da Dungeon (Opcional)")]
+    [Tooltip("Desativado por padrão: na dungeon o Spring Arm vertical da câmera (MoveCam) sobe sobre paredes altas para esconder malhas ocas sem transparência.")]
+    public bool applyDitherWallFadeToDungeonRooms = false;
+    [Tooltip("Referência direta ao shader Custom/DitherWall_URP (garante inclusão em Builds).")]
+    public Shader dungeonDitherWallShader;
+    [Tooltip("Distância mínima da câmera onde a parede fica invisível.")]
+    public float dungeonDitherNearDistance = 1.5f;
+    [Tooltip("Distância da câmera onde a parede volta a ficar sólida.")]
+    public float dungeonDitherFarDistance = 5.8f;
+    [Tooltip("Raio do recorte pontilhado ao redor do player quando uma parede alta fica na frente da câmera.")]
+    public float dungeonDitherPlayerRadius = 3.2f;
+    [Tooltip("Suavidade da borda do recorte ao redor do player.")]
+    public float dungeonDitherPlayerFeather = 1.4f;
+    [Tooltip("Offset Y do recorte (1.6 = corta apenas paredes acima da cintura, nunca o chão).")]
+    public float dungeonDitherPlayerYOffset = 1.6f;
+    [Range(1f, 6f)]
+    public float dungeonDitherDotSize = 3.0f;
+
     // =========================================================
     // ESTADO INTERNO
     // =========================================================
@@ -189,6 +207,7 @@ public class LevelGenerator : MonoBehaviour
     private System.Random mapRng = new System.Random();
     private NavMeshDataInstance activeNavMeshInstance;
     private NavMeshData activeNavData;
+    private readonly Dictionary<Material, Material> runtimeDitherMaterialCache = new Dictionary<Material, Material>();
 
     /// <summary>Bounds de todas as salas já confirmadas no mapa — (referência + bounds) para exclusão de vizinhos diretos.</summary>
     private List<(GameObject room, Bounds bounds)> placedRoomBounds = new List<(GameObject, Bounds)>();
@@ -256,6 +275,7 @@ public class LevelGenerator : MonoBehaviour
         roomCounts.Clear();
         openOutputs.Clear();
         placedRoomBounds.Clear();
+        CleanupRuntimeDitherMaterials();
         merchantRoomSpawned = false;
         exitRoomSpawned = false;
         anomalyRoomSpawned = false;
@@ -1935,19 +1955,22 @@ public class LevelGenerator : MonoBehaviour
 
     [Header("NavMesh Runtime Baking")]
     [Tooltip("Ângulo máximo de rampa walkable (graus). " +
-             "50° cobre terreno orgânico sem deixar escalar paredes reais.")]
-    [Range(30f, 60f)]
-    public float navMeshSlope = 50f;
+             "35° evita que o NavMesh suba na base inclinada de paredes orgânicas de IA.")]
+    [Range(20f, 60f)]
+    public float navMeshSlope = 35f;
 
     [Tooltip("Altura máxima de degrau que o agente transpõe (metros). " +
-             "0.5 preenche juntas entre peças do terreno orgânico sem escalar obstáculos.")]
+             "0.22m evita saltar bordas de parede mantendo juntas de piso fluidas.")]
     [Range(0.1f, 1f)]
-    public float navMeshStepHeight = 0.5f;
+    public float navMeshStepHeight = 0.22f;
 
     [Tooltip("Raio do agente para o bake (metros). " +
-             "0.2 permite que a malha chegue perto das paredes — ideal para agentes de corpo pequeno.")]
-    [Range(0.05f, 0.5f)]
-    public float navMeshAgentRadius = 0.2f;
+             "0.45m casa com o colisor do player e mantém margem segura das paredes.")]
+    [Range(0.05f, 0.8f)]
+    public float navMeshAgentRadius = 0.45f;
+
+    [Tooltip("Se ativo, desativa automaticamente MeshColliders orgânicos redundantes em salas que já possuem Colliders/CleanColliders (BoxColliders limpos) antes de assar o NavMesh.")]
+    public bool disableRedundantRoomMeshColliders = true;
 
     [Tooltip("Tamanho do voxel de amostragem (metros). " +
              "Regra: AgentRadius / 3 = resolução ideal. Menor = mais preciso.")]
@@ -2147,8 +2170,65 @@ public class LevelGenerator : MonoBehaviour
         }
     }
 
+    void SanitizeRoomCollidersBeforeBake()
+    {
+        if (!disableRedundantRoomMeshColliders) return;
+
+        int disabledMeshColliders = 0;
+        RoomController[] rooms = FindObjectsByType<RoomController>(FindObjectsSortMode.None);
+        for (int i = 0; i < rooms.Length; i++)
+        {
+            if (rooms[i] == null) continue;
+            disabledMeshColliders += DisableRedundantMeshCollidersOnRoom(rooms[i].gameObject);
+        }
+
+        if (startRoomInstance != null)
+            disabledMeshColliders += DisableRedundantMeshCollidersOnRoom(startRoomInstance);
+
+        if (disabledMeshColliders > 0)
+        {
+            Physics.SyncTransforms();
+            Debug.Log($"[LevelGenerator] 🧹 {disabledMeshColliders} MeshCollider(s) orgânico(s) redundante(s) desativado(s) em salas com BoxColliders limpos.");
+        }
+    }
+
+    private int DisableRedundantMeshCollidersOnRoom(GameObject roomRoot)
+    {
+        if (roomRoot == null) return 0;
+
+        Transform cleanContainer = roomRoot.transform.Find("CleanColliders") ?? roomRoot.transform.Find("Colliders");
+        if (cleanContainer == null) return 0;
+
+        // Só desativa MeshColliders da sala se o container de colliders limpos realmente tiver BoxColliders sólidos ativos
+        BoxCollider[] cleanBoxes = cleanContainer.GetComponentsInChildren<BoxCollider>(false);
+        int solidBoxCount = 0;
+        for (int i = 0; i < cleanBoxes.Length; i++)
+        {
+            if (cleanBoxes[i] != null && cleanBoxes[i].enabled && !cleanBoxes[i].isTrigger)
+                solidBoxCount++;
+        }
+        if (solidBoxCount == 0) return 0;
+
+        int disabled = 0;
+        MeshCollider[] meshCols = roomRoot.GetComponentsInChildren<MeshCollider>(true);
+        for (int i = 0; i < meshCols.Length; i++)
+        {
+            MeshCollider mc = meshCols[i];
+            if (mc == null || !mc.enabled || mc.isTrigger) continue;
+            if (mc.transform.IsChildOf(cleanContainer)) continue;
+            if (mc.GetComponentInParent<RoomBarrier>() != null) continue;
+
+            mc.enabled = false;
+            disabled++;
+        }
+        return disabled;
+    }
+
     void BakeGlobalNavMesh()
     {
+        SanitizeRoomCollidersBeforeBake();
+        ApplyDitherWallFadeToDungeonRooms();
+
         if (!useNavMesh)
         {
             Debug.Log("[LevelGenerator] 🚫 Geração de NavMesh desabilitada via Inspector.");
@@ -2235,6 +2315,7 @@ public class LevelGenerator : MonoBehaviour
 
     void OnDestroy()
     {
+        CleanupRuntimeDitherMaterials();
         if (activeNavMeshInstance.valid)
         {
             activeNavMeshInstance.Remove();
@@ -2243,6 +2324,222 @@ public class LevelGenerator : MonoBehaviour
         {
             Destroy(activeNavData);
         }
+    }
+
+    private void CleanupRuntimeDitherMaterials()
+    {
+        foreach (var kvp in runtimeDitherMaterialCache)
+        {
+            if (kvp.Value != null)
+            {
+                Destroy(kvp.Value);
+            }
+        }
+        runtimeDitherMaterialCache.Clear();
+    }
+
+    /// <summary>
+    /// Aplica o shader Custom/DitherWall_URP (mesmo efeito pontilhado da Base) em paredes altas
+    /// das salas da dungeon para evitar que malhas altas/ocas bloqueiem a visão do jogador.
+    /// </summary>
+    private void ApplyDitherWallFadeToDungeonRooms()
+    {
+        if (!applyDitherWallFadeToDungeonRooms) return;
+
+        Shader ditherShader = dungeonDitherWallShader != null
+            ? dungeonDitherWallShader
+            : Shader.Find("Custom/DitherWall_URP");
+
+        if (ditherShader == null)
+        {
+            Debug.LogWarning("[LevelGenerator] Shader 'Custom/DitherWall_URP' não encontrado — pulando dither fade das paredes da dungeon.");
+            return;
+        }
+
+        HashSet<GameObject> roomRoots = new HashSet<GameObject>();
+        if (startRoomInstance != null) roomRoots.Add(startRoomInstance);
+        for (int i = 0; i < placedRoomBounds.Count; i++)
+        {
+            if (placedRoomBounds[i].room != null)
+                roomRoots.Add(placedRoomBounds[i].room);
+        }
+
+        RoomController[] allRooms = Object.FindObjectsByType<RoomController>(FindObjectsSortMode.None);
+        for (int i = 0; i < allRooms.Length; i++)
+        {
+            if (allRooms[i] != null)
+                roomRoots.Add(allRooms[i].transform.root != null ? allRooms[i].transform.root.gameObject : allRooms[i].gameObject);
+        }
+
+        int convertedRenderers = 0;
+        foreach (GameObject root in roomRoots)
+        {
+            if (root == null) continue;
+            MeshRenderer[] renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                MeshRenderer mr = renderers[r];
+                if (mr == null) continue;
+                if (ShouldSkipRendererForDither(mr)) continue;
+
+                // Só aplica em malhas que realmente se elevam acima da cintura (paredes/pilares/salas inteiras)
+                Bounds b = mr.bounds;
+                if (b.size.y < 1.8f && b.max.y < roomFloorY + 2.0f) continue;
+
+                Material[] mats = mr.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material src = mats[m];
+                    if (!IsEligibleOpaqueWallMaterial(src)) continue;
+
+                    Material ditherMat = GetOrCreateDitherMaterial(src, ditherShader);
+                    if (ditherMat != null)
+                    {
+                        mats[m] = ditherMat;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    mr.sharedMaterials = mats;
+                    convertedRenderers++;
+                }
+            }
+        }
+
+        if (convertedRenderers > 0)
+        {
+            Debug.Log($"[LevelGenerator] 🌫️ Dither Wall Fade aplicado em {convertedRenderers} malha(s) de salas da dungeon ({runtimeDitherMaterialCache.Count} materiais em cache).");
+        }
+    }
+
+    private bool ShouldSkipRendererForDither(MeshRenderer mr)
+    {
+        if (mr.GetComponentInParent<RoomBarrier>() != null) return true;
+        if (mr.GetComponentInParent<DummyHealth>() != null) return true;
+        if (mr.GetComponentInParent<ShardSwarmHealth>() != null) return true;
+        if (mr.GetComponentInParent<PlayerHealth>() != null) return true;
+        if (mr.GetComponentInParent<NextLevelTrigger>() != null) return true;
+
+        string lowerName = mr.gameObject.name.ToLowerInvariant();
+        if (lowerName.Contains("barrier") || lowerName.Contains("barreira") ||
+            lowerName.Contains("portal") || lowerName.Contains("pickup") ||
+            lowerName.Contains("vfx") || lowerName.Contains("shadow") ||
+            lowerName.Contains("decal"))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private bool IsEligibleOpaqueWallMaterial(Material mat)
+    {
+        if (mat == null || mat.shader == null) return false;
+        if (mat.renderQueue >= 2500) return false; // Não mexe em materiais transparentes/VFX
+
+        string shaderName = mat.shader.name;
+        if (shaderName == "Custom/DitherWall_URP") return false;
+
+        return shaderName == "Universal Render Pipeline/Lit" ||
+               shaderName == "Universal Render Pipeline/Simple Lit" ||
+               shaderName == "Standard" ||
+               shaderName == "Autodesk Interactive";
+    }
+
+    private Material GetOrCreateDitherMaterial(Material src, Shader ditherShader)
+    {
+        if (runtimeDitherMaterialCache.TryGetValue(src, out Material cached) && cached != null)
+        {
+            return cached;
+        }
+
+        Material dst = new Material(ditherShader);
+        dst.name = src.name + "_DungeonDither";
+
+        // Base map & color
+        if (src.HasProperty("_BaseMap") && src.GetTexture("_BaseMap") != null)
+        {
+            dst.SetTexture("_BaseMap", src.GetTexture("_BaseMap"));
+            dst.SetTextureScale("_BaseMap", src.GetTextureScale("_BaseMap"));
+            dst.SetTextureOffset("_BaseMap", src.GetTextureOffset("_BaseMap"));
+        }
+        else if (src.HasProperty("_MainTex") && src.GetTexture("_MainTex") != null)
+        {
+            dst.SetTexture("_BaseMap", src.GetTexture("_MainTex"));
+            dst.SetTextureScale("_BaseMap", src.GetTextureScale("_MainTex"));
+            dst.SetTextureOffset("_BaseMap", src.GetTextureOffset("_MainTex"));
+        }
+
+        if (src.HasProperty("_BaseColor"))
+            dst.SetColor("_BaseColor", src.GetColor("_BaseColor"));
+        else if (src.HasProperty("_Color"))
+            dst.SetColor("_BaseColor", src.GetColor("_Color"));
+
+        // Normal map
+        if (src.HasProperty("_BumpMap") && src.GetTexture("_BumpMap") != null)
+        {
+            dst.SetTexture("_BumpMap", src.GetTexture("_BumpMap"));
+            dst.SetFloat("_EnableNormalMap", 1f);
+            dst.EnableKeyword("_NORMALMAP");
+            if (src.HasProperty("_BumpScale"))
+                dst.SetFloat("_BumpScale", src.GetFloat("_BumpScale"));
+        }
+
+        // Metallic / Smoothness
+        if (src.HasProperty("_MetallicGlossMap") && src.GetTexture("_MetallicGlossMap") != null)
+        {
+            dst.SetTexture("_MetallicGlossMap", src.GetTexture("_MetallicGlossMap"));
+            dst.SetFloat("_EnableMetallicMap", 1f);
+            dst.EnableKeyword("_METALLICSPECGLOSSMAP");
+        }
+        if (src.HasProperty("_Metallic"))
+            dst.SetFloat("_Metallic", src.GetFloat("_Metallic"));
+        if (src.HasProperty("_Smoothness"))
+            dst.SetFloat("_Smoothness", src.GetFloat("_Smoothness"));
+        else if (src.HasProperty("_Glossiness"))
+            dst.SetFloat("_Smoothness", src.GetFloat("_Glossiness"));
+
+        // Occlusion
+        if (src.HasProperty("_OcclusionMap") && src.GetTexture("_OcclusionMap") != null)
+        {
+            dst.SetTexture("_OcclusionMap", src.GetTexture("_OcclusionMap"));
+            dst.SetFloat("_EnableOcclusionMap", 1f);
+            dst.EnableKeyword("_OCCLUSIONMAP");
+            if (src.HasProperty("_OcclusionStrength"))
+                dst.SetFloat("_OcclusionStrength", src.GetFloat("_OcclusionStrength"));
+        }
+
+        // Emission
+        if (src.IsKeywordEnabled("_EMISSION"))
+        {
+            dst.SetFloat("_EnableEmission", 1f);
+            dst.EnableKeyword("_EMISSION");
+            if (src.HasProperty("_EmissionColor"))
+                dst.SetColor("_EmissionColor", src.GetColor("_EmissionColor"));
+            if (src.HasProperty("_EmissionMap") && src.GetTexture("_EmissionMap") != null)
+                dst.SetTexture("_EmissionMap", src.GetTexture("_EmissionMap"));
+        }
+
+        // Parâmetros de Dither Wall Fade (calibrados para nunca furar o chão, apenas paredes altas bloqueando a visão)
+        dst.SetFloat("_EnableDitherFade", 1f);
+        dst.SetFloat("_FadeNearDistance", dungeonDitherNearDistance);
+        dst.SetFloat("_FadeFarDistance", dungeonDitherFarDistance);
+        dst.SetFloat("_FadeOffsetY", 1.5f);
+        dst.SetFloat("_VerticalDistanceWeight", 0.25f);
+        dst.SetFloat("_MinDitherAlpha", 0f);
+        dst.SetFloat("_DitherDotSize", dungeonDitherDotSize);
+        dst.SetFloat("_DitherPattern", 0f);
+        dst.SetFloat("_EnablePlayerFade", 1f);
+        dst.SetFloat("_PlayerFadeRadius", dungeonDitherPlayerRadius);
+        dst.SetFloat("_PlayerFadeFeather", dungeonDitherPlayerFeather);
+        dst.SetFloat("_PlayerYOffset", dungeonDitherPlayerYOffset);
+
+        runtimeDitherMaterialCache[src] = dst;
+        return dst;
     }
 
     /// <summary>

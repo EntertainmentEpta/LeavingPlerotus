@@ -12,7 +12,8 @@ public class Player_WeaponManager : MonoBehaviour
 
     [Header("Arma Ativa / Coldre")]
     public GameObject currentWeapon;
-    public bool isWeaponDrawn = true;
+    public bool isWeaponDrawn = false;
+    public bool HasDrawnWeapon => currentWeapon != null && isWeaponDrawn;
     public KeyCode holsterKey = KeyCode.G;
     [Tooltip("Tempo em segundos para a arma sumir da mão após iniciar a animação de guardar.")]
     public float holsterDelay = 0.6f;
@@ -54,6 +55,7 @@ public class Player_WeaponManager : MonoBehaviour
         {
             rightHand = transform.Find("RightHand") ?? transform.Find("Hand_R") ?? transform.Find("Hand.R");
         }
+        bool foundInitialWeapon = false;
         if (rightHand != null && rightHand.childCount > 0)
         {
             // Filtra os filhos para garantir que apenas objetos com WeaponOffset sejam considerados armas
@@ -64,10 +66,15 @@ public class Player_WeaponManager : MonoBehaviour
                 {
                     currentWeapon = child.gameObject;
                     isWeaponDrawn = currentWeapon.activeSelf;
+                    foundInitialWeapon = true;
                     if (attackScript != null)
                     {
                         bool isMelee = offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang;
                         attackScript.hasWeapon = isWeaponDrawn && isMelee;
+                        if (!attackScript.hasWeapon)
+                        {
+                            attackScript.ResetCombo();
+                        }
                     }
                     if (offset.weaponAnimatorOverride != null)
                     {
@@ -76,6 +83,46 @@ public class Player_WeaponManager : MonoBehaviour
                     break;
                 }
             }
+        }
+
+        if (!foundInitialWeapon)
+        {
+            if (currentWeapon == null)
+            {
+                isWeaponDrawn = false;
+                ClearCombatLocksForHolsterOrUnequip();
+            }
+            else
+            {
+                isWeaponDrawn = currentWeapon.activeSelf;
+                if (attackScript != null)
+                {
+                    WeaponOffset offset = currentWeapon.GetComponent<WeaponOffset>();
+                    bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang);
+                    attackScript.hasWeapon = isWeaponDrawn && isMelee;
+                    if (!attackScript.hasWeapon)
+                    {
+                        attackScript.ResetCombo();
+                    }
+                }
+            }
+        }
+    }
+
+    private void ClearCombatLocksForHolsterOrUnequip()
+    {
+        if (attackScript != null)
+        {
+            attackScript.hasWeapon = false;
+            attackScript.ResetCombo();
+        }
+
+        PlayerM pm = GetComponent<PlayerM>();
+        if (pm == null) pm = GetComponentInParent<PlayerM>();
+        if (pm == null) pm = GetComponentInChildren<PlayerM>();
+        if (pm != null)
+        {
+            pm.SetPlasmaFiring(false);
         }
     }
 
@@ -138,11 +185,7 @@ public class Player_WeaponManager : MonoBehaviour
         if (drawCoroutine != null) StopCoroutine(drawCoroutine);
 
         isWeaponDrawn = false;
-
-        if (attackScript != null)
-        {
-            attackScript.hasWeapon = false;
-        }
+        ClearCombatLocksForHolsterOrUnequip();
 
         DashM dashM = GetComponent<DashM>() ?? GetComponentInParent<DashM>();
         if (dashM != null)
@@ -186,11 +229,8 @@ public class Player_WeaponManager : MonoBehaviour
     {
         isWeaponDrawn = false;
 
-        // Desativa a capacidade de ataque do script de ataque primário imediatamente
-        if (attackScript != null)
-        {
-            attackScript.hasWeapon = false;
-        }
+        // Desativa a capacidade de ataque e limpa qualquer trava de mira imediatamente
+        ClearCombatLocksForHolsterOrUnequip();
 
         BoomerangWeapon boomerang = currentWeapon != null ? currentWeapon.GetComponent<BoomerangWeapon>() : null;
 
@@ -469,6 +509,7 @@ public class Player_WeaponManager : MonoBehaviour
             else if (offsetData.weaponType == WeaponType.Gun || offsetData.weaponType == WeaponType.Boomerang)
             {
                 attackScript.hasWeapon = false; // Ataque gerenciado pelo GunAttack ou BoomerangWeapon
+                attackScript.ResetCombo();
             }
         }
 
@@ -491,11 +532,7 @@ public class Player_WeaponManager : MonoBehaviour
         }
 
         isWeaponDrawn = false;
-
-        if (attackScript != null)
-        {
-            attackScript.hasWeapon = false;
-        }
+        ClearCombatLocksForHolsterOrUnequip();
 
         if (playerAnimator != null && defaultAnimatorController != null)
         {

@@ -404,11 +404,19 @@ MonoBehaviour:
   extraLoadDelay: 0
   roomFloorY: 0
   overlapTolerance: 0.5
+  applyDitherWallFadeToDungeonRooms: 0
+  dungeonDitherWallShader: {fileID: 4800000, guid: 8e5f72ab30419d448bf81d261029c7d4, type: 3}
+  dungeonDitherNearDistance: 1.5
+  dungeonDitherFarDistance: 5.8
+  dungeonDitherPlayerRadius: 3.2
+  dungeonDitherPlayerFeather: 1.4
+  dungeonDitherPlayerYOffset: 1.6
+  dungeonDitherDotSize: 3
   useNavMesh: 1
   useNavMeshConstraint: 1
-  navMeshSlope: 60
-  navMeshStepHeight: 1
-  navMeshAgentRadius: 0.2
+  navMeshSlope: 35
+  navMeshStepHeight: 0.22
+  navMeshAgentRadius: 0.45
   navMeshVoxelSize: 0.0687
   navMeshMinRegionArea: 2
 --- !u!4 &1112906433

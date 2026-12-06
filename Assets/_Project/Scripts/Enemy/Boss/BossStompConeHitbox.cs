@@ -14,7 +14,7 @@ public class BossStompConeHitbox : MonoBehaviour
     public int damage = 40;
 
     [Tooltip("Força de empurrão (knockback) do impacto inicial.")]
-    public float knockbackForce = 10.0f;
+    public float knockbackForce = 20.0f;
 
     [Tooltip("Elevação vertical do knockback.")]
     public float knockbackUpwardRatio = 0.35f;
@@ -31,17 +31,17 @@ public class BossStompConeHitbox : MonoBehaviour
 
     [Header("📐 Geometria do Cone")]
     [Tooltip("Alcance máximo frontal da onda de cristais no chão (em metros).")]
-    public float maxDistance = 11.0f;
+    public float maxDistance = 11.5f;
 
-    [Tooltip("Ângulo total de abertura do cone (em graus, ex: 80°).")]
+    [Tooltip("Ângulo total de abertura do cone (em graus, ex: 84°).")]
     [Range(20f, 180f)]
-    public float coneAngle = 80f;
+    public float coneAngle = 84f;
 
-    [Tooltip("Tempo total de expansão da onda no solo (em segundos, sincronizado com o VFX).")]
-    public float waveDuration = 0.60f;
+    [Tooltip("Tempo total de expansão da onda no solo (rápido: 0.22s para dar dano imediato assim que os cristais aparecem!).")]
+    public float waveDuration = 0.22f;
 
     [Tooltip("Largura da faixa da frente de onda ativa (em metros).")]
-    public float waveFrontThickness = 2.0f;
+    public float waveFrontThickness = 3.2f;
 
     [Header("🎯 Detecção")]
     [Tooltip("LayerMask do Jogador para otimização de colisão.")]
@@ -55,6 +55,12 @@ public class BossStompConeHitbox : MonoBehaviour
     private Dictionary<GameObject, float> hazardDamageCooldowns = new Dictionary<GameObject, float>();
     private Coroutine activeWaveRoutine;
     private GameObject bossOwner;
+    private BossController cachedBossController;
+    private bool hasLockedGeometry = false;
+    private Vector3 lockedOriginPos;
+    private Vector3 lockedForwardDir;
+    public bool IsInInitialBurstWave { get; private set; } = false;
+    private static readonly Collider[] sharedOverlapBuf = new Collider[32];
 
     private void Awake()
     {
@@ -97,12 +103,34 @@ public class BossStompConeHitbox : MonoBehaviour
         if (customOwner != null) bossOwner = customOwner;
         else FindBossOwner();
 
+        hasLockedGeometry = false;
+        if (activeWaveRoutine != null) StopCoroutine(activeWaveRoutine);
+        activeWaveRoutine = StartCoroutine(ConeWaveRoutine());
+    }
+
+    /// <summary>
+    /// Inicia a onda de cristais usando origem e direção 100% travadas no World Space (alinhadas 1:1 com a telegrafia do Stomp).
+    /// </summary>
+    public void StartWave(GameObject customOwner, Vector3 fixedOrigin, Vector3 fixedForward, float customMaxDist = -1f, float customConeAngle = -1f)
+    {
+        if (customOwner != null) bossOwner = customOwner;
+        else FindBossOwner();
+
+        if (customMaxDist > 0.5f) maxDistance = customMaxDist;
+        if (customConeAngle > 10f) coneAngle = customConeAngle;
+
+        fixedForward.y = 0f;
+        lockedOriginPos = fixedOrigin;
+        lockedForwardDir = fixedForward.sqrMagnitude > 0.001f ? fixedForward.normalized : Vector3.forward;
+        hasLockedGeometry = true;
+
         if (activeWaveRoutine != null) StopCoroutine(activeWaveRoutine);
         activeWaveRoutine = StartCoroutine(ConeWaveRoutine());
     }
 
     private Vector3 GetEffectiveForwardDirection()
     {
+        if (hasLockedGeometry) return lockedForwardDir;
         // Sempre utiliza o forward do Boss (Owner) para ignorar qualquer rotação local do prefab do VFX!
         Vector3 forwardDir = (bossOwner != null ? bossOwner.transform.forward : transform.forward);
         forwardDir.y = 0f;
@@ -112,6 +140,7 @@ public class BossStompConeHitbox : MonoBehaviour
 
     private Vector3 GetEffectiveOrigin()
     {
+        if (hasLockedGeometry) return lockedOriginPos;
         Vector3 origin = (bossOwner != null ? bossOwner.transform.position : transform.position);
         origin.y = transform.position.y;
         return origin;
@@ -139,45 +168,54 @@ public class BossStompConeHitbox : MonoBehaviour
             timer += Time.deltaTime;
 
             bool isExpandingWave = (timer <= waveDuration);
-            float currentProgress = isExpandingWave ? Mathf.Clamp01(timer / waveDuration) : 1.0f;
-            float currentWaveRadius = currentProgress * maxDistance;
+            IsInInitialBurstWave = isExpandingWave;
+            float currentProgress = isExpandingWave ? Mathf.Clamp01(timer / Mathf.Max(0.05f, waveDuration)) : 1.0f;
+            // Começa cobrindo 3.8m já no primeiro frame para dano IMEDIATO em quem estiver em cima do VFX!
+            float currentWaveRadius = isExpandingWave
+                ? Mathf.Lerp(3.8f, maxDistance, currentProgress)
+                : maxDistance;
 
-            // Busca colisores na área coberta
-            Collider[] colliders = Physics.OverlapSphere(origin, isExpandingWave ? (currentWaveRadius + 1.0f) : (maxDistance + 1.0f), targetLayers);
+            // Busca colisores na área coberta sem alocação de array GC por frame!
+            float queryRadius = isExpandingWave ? (currentWaveRadius + 1.0f) : (maxDistance + 1.0f);
+            int colCount = Physics.OverlapSphereNonAlloc(origin + Vector3.up * 0.9f, queryRadius, sharedOverlapBuf, targetLayers);
 
-            foreach (Collider col in colliders)
+            for (int ci = 0; ci < colCount; ci++)
             {
+                Collider col = sharedOverlapBuf[ci];
                 if (col == null) continue;
-                if (!col.CompareTag("Player") && !col.name.ToLower().Contains("player")) continue;
+                if (!col.CompareTag("Player")) continue;
 
-                GameObject targetObj = col.gameObject;
+                PlayerHealth ph = col.GetComponent<PlayerHealth>();
+                if (ph == null) ph = col.GetComponentInParent<PlayerHealth>();
+                if (ph == null) continue;
+                GameObject targetObj = ph.gameObject;
 
-                // Calcula distância e ângulo em relação à frente do Boss
-                Vector3 toTarget = col.transform.position - origin;
+                // Calcula distância e ângulo em relação à frente travada do Boss
+                Vector3 toTarget = targetObj.transform.position - origin;
                 toTarget.y = 0f;
                 float dist = toTarget.magnitude;
 
-                if (dist > maxDistance + 0.5f) continue;
+                if (dist > maxDistance + 0.25f) continue;
 
                 Vector3 dirToTarget = toTarget.sqrMagnitude > 0.001f ? toTarget.normalized : forwardDir;
                 float angle = Vector3.Angle(forwardDir, dirToTarget);
 
-                if (angle > (coneAngle * 0.5f)) continue;
+                // Respeita o cone frontal (não acerta atrás/ao lado do Boss só por encostar nele!)
+                if (dist > 0.85f && angle > (coneAngle * 0.5f + 2f)) continue;
 
-                // --- 1. FASE DE IMPACTO DA ONDA EXPANSIVA ---
+                // --- 1. FASE DE IMPACTO IMEDIATO DA ONDA EXPANSIVA ---
                 if (isExpandingWave && !burstHitTargets.Contains(targetObj))
                 {
-                    // Qualquer alvo dentro da área varrida da frente de onda recebe o impacto direto
-                    if (dist <= currentWaveRadius + 1.0f)
+                    if (dist <= currentWaveRadius + 0.55f)
                     {
                         burstHitTargets.Add(targetObj);
+                        hazardDamageCooldowns[targetObj] = Time.time + hazardTickInterval;
                         ApplyBurstDamageAndKnockback(col, origin);
                     }
                 }
                 // --- 2. FASE DOS CRISTAIS PERSISTENTES NO CHÃO (LINGERING HAZARD) ---
-                else
+                else if (!isExpandingWave)
                 {
-                    // Dano por tick para quem pisar ou ficar em cima dos cristais
                     float nextAllowedTime = 0f;
                     hazardDamageCooldowns.TryGetValue(targetObj, out nextAllowedTime);
 
@@ -192,42 +230,71 @@ public class BossStompConeHitbox : MonoBehaviour
             yield return null;
         }
 
+        IsInInitialBurstWave = false;
         activeWaveRoutine = null;
     }
 
     private void ApplyBurstDamageAndKnockback(Collider col, Vector3 origin)
     {
-        // 1. Dano Burst Inicial
-        PlayerHealth ph = col.GetComponent<PlayerHealth>() ?? col.GetComponentInParent<PlayerHealth>();
+        // 1. Dano Burst Inicial (sem ?? em UnityEngine.Object!)
+        PlayerHealth ph = col.GetComponent<PlayerHealth>();
+        if (ph == null) ph = col.GetComponentInParent<PlayerHealth>();
+        bool wasInvuln = (ph != null && ph.isInvulnerable);
         if (ph != null)
         {
             ph.TakeDamage(damage, bossOwner);
             if (showDebugLogs) Debug.Log($"💥 [STOMP CONE] Jogador atingido pela ERUPÇÃO DE CRISTAIS! Dano: {damage}");
         }
 
-        // 2. Knockback
-        Rigidbody rb = col.GetComponent<Rigidbody>() ?? col.GetComponentInParent<Rigidbody>();
-        if (rb != null && !rb.isKinematic)
-        {
-            Vector3 pushDir = (col.transform.position - origin);
-            pushDir.y = 0f;
-            if (pushDir.sqrMagnitude < 0.001f) pushDir = GetEffectiveForwardDirection();
-            pushDir = (pushDir.normalized + Vector3.up * knockbackUpwardRatio).normalized;
+        if (wasInvuln) return;
 
-            rb.linearVelocity = Vector3.zero;
-            rb.AddForce(pushDir * knockbackForce, ForceMode.Impulse);
+        // 2. Knockback pesado + impacto visceral
+        Vector3 pushDir = Vector3.ProjectOnPlane(col.transform.position - origin, Vector3.up);
+        if (pushDir.sqrMagnitude < 0.001f) pushDir = GetEffectiveForwardDirection();
+        pushDir.Normalize();
+
+        PlayerM pm = col.GetComponent<PlayerM>();
+        if (pm == null) pm = col.GetComponentInParent<PlayerM>();
+        if (pm != null)
+        {
+            pm.ApplyExternalKnockback(pushDir * Mathf.Max(22f, knockbackForce * 1.25f), 0.32f);
+        }
+        else
+        {
+            Rigidbody rb = col.GetComponent<Rigidbody>();
+            if (rb == null) rb = col.GetComponentInParent<Rigidbody>();
+            if (rb != null && !rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.AddForce((pushDir + Vector3.up * knockbackUpwardRatio).normalized * Mathf.Max(20f, knockbackForce * 1.2f), ForceMode.Impulse);
+            }
         }
 
-        // Camera Shake
-        BossController.TriggerCameraShake(0.40f, 0.25f);
+        Vector3 hitFxPos = col.transform.position + Vector3.up * 1.0f;
+        VFXManager.Play(VFXType.ImpactFrame, hitFxPos, Quaternion.identity);
+        VFXManager.Play(VFXType.ImpactEyeCandy, hitFxPos, Quaternion.identity);
+        if (cachedBossController == null)
+        {
+            cachedBossController = bossOwner != null ? bossOwner.GetComponent<BossController>() : Object.FindFirstObjectByType<BossController>();
+        }
+        if (cachedBossController != null)
+        {
+            cachedBossController.TriggerHeavyPlayerHitFeedback(0.46f, 0.40f, 0.055f);
+        }
+        else
+        {
+            BossController.TriggerCameraShake(0.46f, 0.40f);
+        }
     }
 
     private void ApplyHazardTickDamage(Collider col)
     {
-        PlayerHealth ph = col.GetComponent<PlayerHealth>() ?? col.GetComponentInParent<PlayerHealth>();
+        PlayerHealth ph = col.GetComponent<PlayerHealth>();
+        if (ph == null) ph = col.GetComponentInParent<PlayerHealth>();
         if (ph != null)
         {
-            ph.TakeDamage(hazardTickDamage, bossOwner);
+            // Passa o próprio objeto de hazard (IsInInitialBurstWave == false) para não dar Esquiva Perfeita ao encostar em cristais residuais
+            ph.TakeDamage(hazardTickDamage, gameObject);
             if (showDebugLogs) Debug.Log($"💎 [CRISTAIS NO CHÃO] Jogador pisando nos cristais ativos! Dano contínuo: {hazardTickDamage}");
         }
     }

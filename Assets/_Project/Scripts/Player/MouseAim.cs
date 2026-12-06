@@ -5,6 +5,7 @@ public class MouseAim : MonoBehaviour
     private Animator anim;
     private Transform spine;
     private Transform rightHand;
+    private Player_WeaponManager weaponManager;
     
     [Header("Configurações")]
     public bool enableMouseAim = true;
@@ -21,11 +22,21 @@ public class MouseAim : MonoBehaviour
             spine = anim.GetBoneTransform(HumanBodyBones.Spine);
             rightHand = anim.GetBoneTransform(HumanBodyBones.RightHand);
         }
+        weaponManager = GetComponent<Player_WeaponManager>();
+        if (weaponManager == null) weaponManager = GetComponentInParent<Player_WeaponManager>();
+        if (weaponManager == null) weaponManager = GetComponentInChildren<Player_WeaponManager>();
     }
 
     private void LateUpdate()
     {
         if (!enableMouseAim || spine == null) return;
+        if (weaponManager == null)
+        {
+            weaponManager = GetComponent<Player_WeaponManager>();
+            if (weaponManager == null) weaponManager = GetComponentInParent<Player_WeaponManager>();
+            if (weaponManager == null) weaponManager = GetComponentInChildren<Player_WeaponManager>();
+        }
+        if (weaponManager != null && !weaponManager.HasDrawnWeapon) return;
         if (DialogManager.BlocksGameplayInput || GamePause.IsPaused) return;
         if (CraftingUI.Instance != null && CraftingUI.Instance.IsOpen()) return;
         if (JournalBookUI.Instance != null && JournalBookUI.Instance.IsOpen) return;

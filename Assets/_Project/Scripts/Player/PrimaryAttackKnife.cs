@@ -48,13 +48,19 @@ public class PrimaryAttackKnife : MonoBehaviour
     public float axeRange = 7.5f; 
 
     [Header("Soft Aim Assist")]
-    [Min(0.1f)] public float aimAssistRange = 6f;
+    [Min(0.1f)] public float aimAssistRange = 5f;
     [Min(0.1f)] public float daggerAimAssistRange = 5f;
-    [Range(1f, 180f)] public float aimAssistConeAngle = 80f;
-    [Range(1f, 180f)] public float daggerAimAssistConeAngle = 70f;
+    [Min(0.1f)] public float axeAimAssistRange = 2.5f;
+    [Range(1f, 180f)] public float aimAssistConeAngle = 36f;
+    [Range(1f, 180f)] public float daggerAimAssistConeAngle = 42f;
+    [Range(1f, 180f)] public float axeAimAssistConeAngle = 18f;
     [Min(0.1f)] public float aimAssistCloseRange = 2f;
-    [Min(0.1f)] public float aimAssistSmoothing = 8f;
+    [Min(0.1f)] public float aimAssistSmoothing = 14f;
+    [Min(0.1f)] public float axeAimAssistSmoothing = 7f;
+    [Tooltip("Ângulo máximo (graus) que o clique do mouse à frente pode desviar o ataque da direção em que o player está olhando. Cliques atrás do player são ignorados.")]
+    [Range(0f, 60f)] public float maxMeleeMouseSteerAngle = 25f;
     public LayerMask enemyLayerMask = ~0;
+    private Vector3 attackGuideDirection = Vector3.zero;
 
     [Header("VFX")]
     [Tooltip("Arraste aqui suas variações de VFX para hits NORMAIS. O script vai sortear um deles a cada hit!")]
@@ -131,7 +137,7 @@ public class PrimaryAttackKnife : MonoBehaviour
 
     [Header("Lunge Impulse Control")]
     [Tooltip("Se verdadeiro, aplica uma investida física (Lunge) para a frente ao atacar. Se falso, o ataque executa no lugar.")]
-    public bool enableLunge = true;
+    public bool enableLunge = false;
 
     [Header("Backup Animation Timing Settings (When no Animation Events exist)")]
     [Tooltip("Delay (em segundos) para ativar o colisor de dano da Adaga")]
@@ -155,6 +161,7 @@ public class PrimaryAttackKnife : MonoBehaviour
     public bool CanAttack => canAttack;
     private bool hasBufferedAttack = false;
     private float lastAttackTime = 0f;
+    private int lastAttackStartFrame = -1;
     private Coroutine comboResetCoroutine;
     private Coroutine backupAttackCoroutine;
     private AudioSource axeSwingAudioSource; // AudioSource reutilizável para interromper o swing anterior
@@ -162,6 +169,77 @@ public class PrimaryAttackKnife : MonoBehaviour
     private bool eventFiredDisableHitbox = false;
     private bool eventFiredOpenWindow = false;
     private HashSet<GameObject> enemiesHitInThisAttack;
+    private PlayerUltimate cachedPlayerUltimate;
+    private Player_WeaponManager cachedWeaponManager;
+    [Header("Desaceleração Progressiva por Golpe do Combo")]
+    [Tooltip("Multiplicador de velocidade de movimento do Machado em cada golpe (Hit 1, 2, 3, 4). Hit 1 ágil e fluido, pesando apenas nos finalizadores.")]
+    public float[] axeComboMoveMultipliers = { 0.88f, 0.74f, 0.56f, 0.22f };
+    [Tooltip("Multiplicador de velocidade de movimento da Adaga/outras armas melee em cada golpe (Hit 1, 2, 3).")]
+    public float[] meleeComboMoveMultipliers = { 0.92f, 0.84f, 0.76f };
+
+    public int ComboStep => comboStep;
+
+    private Player_WeaponManager ResolveWeaponManager()
+    {
+        if (cachedWeaponManager == null)
+        {
+            cachedWeaponManager = GetComponent<Player_WeaponManager>();
+            if (cachedWeaponManager == null) cachedWeaponManager = GetComponentInParent<Player_WeaponManager>();
+            if (cachedWeaponManager == null) cachedWeaponManager = GetComponentInChildren<Player_WeaponManager>();
+        }
+        return cachedWeaponManager;
+    }
+
+    private static bool IsRangedWeaponObject(GameObject weaponObj)
+    {
+        if (weaponObj == null) return false;
+        WeaponOffset offset = weaponObj.GetComponent<WeaponOffset>();
+        if (offset != null)
+        {
+            return offset.weaponType == WeaponType.Gun || offset.weaponType == WeaponType.Boomerang;
+        }
+        return weaponObj.GetComponent<GunAttack>() != null || weaponObj.GetComponent<BoomerangWeapon>() != null;
+    }
+
+    public bool HasDrawnMeleeWeapon()
+    {
+        Player_WeaponManager wm = ResolveWeaponManager();
+        if (wm != null)
+        {
+            if (!wm.HasDrawnWeapon) return false;
+            if (IsRangedWeaponObject(wm.currentWeapon)) return false;
+            return hasWeapon;
+        }
+        return hasWeapon;
+    }
+
+    public float GetMovementSpeedMultiplier()
+    {
+        if (!HasDrawnMeleeWeapon() || !isAttacking || comboStep <= 0) return 1f;
+
+        if (IsAxeEquipped())
+        {
+            if (axeComboMoveMultipliers != null && axeComboMoveMultipliers.Length > 0)
+            {
+                int idx = Mathf.Clamp(comboStep - 1, 0, axeComboMoveMultipliers.Length - 1);
+                return Mathf.Clamp01(axeComboMoveMultipliers[idx]);
+            }
+            if (comboStep == 1) return 0.45f;
+            if (comboStep == 2) return 0.34f;
+            if (comboStep == 3) return 0.24f;
+            return 0.04f;
+        }
+
+        if (meleeComboMoveMultipliers != null && meleeComboMoveMultipliers.Length > 0)
+        {
+            int idx = Mathf.Clamp(comboStep - 1, 0, meleeComboMoveMultipliers.Length - 1);
+            return Mathf.Clamp01(meleeComboMoveMultipliers[idx]);
+        }
+
+        if (comboStep == 1) return 0.65f;
+        if (comboStep == 2) return 0.52f;
+        return 0.36f;
+    }
 
     private void OnDisable()
     {
@@ -174,7 +252,15 @@ public class PrimaryAttackKnife : MonoBehaviour
         currentInputBufferWindow = inputBufferWindow;
         enemiesHitInThisAttack = new HashSet<GameObject>();
         EquipDefaultWeapon();
-        hasWeapon = true;
+        Player_WeaponManager wmStart = ResolveWeaponManager();
+        if (wmStart != null)
+        {
+            hasWeapon = wmStart.HasDrawnWeapon && !IsRangedWeaponObject(wmStart.currentWeapon);
+        }
+        else
+        {
+            hasWeapon = false;
+        }
         isAttacking = false;
         isHitboxActive = false;
 
@@ -224,18 +310,8 @@ public class PrimaryAttackKnife : MonoBehaviour
                 float stepSpeedMult = 1.0f;
                 
                 // Verifica qual arma está equipada
-                Player_WeaponManager wm = GetComponent<Player_WeaponManager>();
-                bool isAxe = false;
-                bool isDagger = false;
-                if (wm != null && wm.rightHand != null && wm.rightHand.childCount > 0)
-                {
-                    WeaponOffset offsetData = wm.rightHand.GetChild(0).GetComponent<WeaponOffset>();
-                    if (offsetData != null)
-                    {
-                        isAxe = offsetData.weaponType == WeaponType.Axe;
-                        isDagger = offsetData.weaponType == WeaponType.Dagger;
-                    }
-                }
+                bool isAxe = IsAxeEquipped();
+                bool isDagger = IsDaggerEquipped();
 
                 if (isAxe)
                 {
@@ -254,9 +330,34 @@ public class PrimaryAttackKnife : MonoBehaviour
                 {
                     animator.speed = targetSpeed;
                 }
+
+                if (isHitboxActive && (isAxe || IsAxeEquipped()))
+                {
+                    PerformActiveMeleeSweep();
+                }
+            }
+            else if (!isAttacking && !isHitboxActive)
+            {
+                // Garante que o Trail da arma (Machado/Adaga) nunca fique emitindo enquanto anda/corre
+                if (cachedPlayerUltimate == null)
+                    cachedPlayerUltimate = GetComponent<PlayerUltimate>() ?? GetComponentInParent<PlayerUltimate>();
+                if (cachedPlayerUltimate == null || !cachedPlayerUltimate.IsUltimateActive())
+                {
+                    SetTrailsEmitting(false);
+                }
             }
 
             // --- DETECÇÃO DE INPUTS DE ATAQUE ---
+            // Sem arma melee empunhada na mão (desarmado, coldre ou arma à distância), ignora cliques e não trava rotação/mira
+            if (!HasDrawnMeleeWeapon())
+            {
+                if (isAttacking || isHitboxActive || hasBufferedAttack)
+                {
+                    ResetCombo();
+                }
+                return;
+            }
+
             bool isLightPressed = (Input.GetKeyDown(attackKey) || Input.GetMouseButtonDown(0));
 
             if (isLightPressed)
@@ -268,20 +369,17 @@ public class PrimaryAttackKnife : MonoBehaviour
                     return;
                 }
 
-                if (hasWeapon)
+                if (canAttack)
                 {
-                    if (canAttack)
-                    {
-                        if (comboResetCoroutine != null) StopCoroutine(comboResetCoroutine);
-                        PerformNextAttack();
-                    }
-                    else
-                    {
-                        hasBufferedAttack = true;
-                        int maxComboSteps = GetMaxComboSteps();
-                        int nextStep = (comboStep >= maxComboSteps) ? 1 : comboStep + 1;
-                        Debug.Log($"[PrimaryAttackKnife] Input buffered para o próximo passo do combo ({nextStep}/{maxComboSteps}).");
-                    }
+                    if (comboResetCoroutine != null) StopCoroutine(comboResetCoroutine);
+                    PerformNextAttack();
+                }
+                else
+                {
+                    hasBufferedAttack = true;
+                    int maxComboSteps = GetMaxComboSteps();
+                    int nextStep = (comboStep >= maxComboSteps) ? 1 : comboStep + 1;
+                    Debug.Log($"[PrimaryAttackKnife] Input buffered para o próximo passo do combo ({nextStep}/{maxComboSteps}).");
                 }
             }
             else if (hasBufferedAttack && canAttack && (Time.time - lastAttackInputTime <= currentInputBufferWindow))
@@ -310,9 +408,11 @@ public class PrimaryAttackKnife : MonoBehaviour
         if (animator != null)
         {
             animator.speed = 1.0f;
+            animator.applyRootMotion = false;
         }
 
         DisableHitbox();
+        SetTrailsEmitting(false);
 
         if (comboResetCoroutine != null)
         {
@@ -364,6 +464,12 @@ public class PrimaryAttackKnife : MonoBehaviour
     {
         try
         {
+            if (!HasDrawnMeleeWeapon())
+            {
+                ResetCombo();
+                return;
+            }
+
             // Garante que o animator seja dinamicamente recuperado do modelo ativo ou do WeaponManager se estiver nulo ou desativado
             Player_WeaponManager wmRef = GetComponent<Player_WeaponManager>() ?? GetComponentInParent<Player_WeaponManager>();
             if (wmRef != null && wmRef.playerAnimator != null && wmRef.playerAnimator.isActiveAndEnabled)
@@ -386,12 +492,20 @@ public class PrimaryAttackKnife : MonoBehaviour
             // Garante que o colisor esteja desativado ao iniciar um novo golpe para evitar hitboxes fantasmas residuais
             isHitboxActive = false;
             if (currentHitbox != null) currentHitbox.enabled = false;
+            eventFiredEnableHitbox = false;
+            eventFiredDisableHitbox = false;
+            eventFiredOpenWindow = false;
 
             isAttacking = true;
             canAttack = false;
             hasBufferedAttack = false;
             lastAttackTime = Time.time;
+            lastAttackStartFrame = Time.frameCount;
             comboStep++;
+
+            // Captura a direção guia deste golpe (cursor do mouse quando em MouseAim, ou direção do movimento/personagem)
+            CaptureAttackGuideDirection();
+            ApplyInitialSmallConeSnap();
 
             // Ativa o rastro para cada novo ataque do combo (Hit 1, 2, 3, 4)
             SetTrailsEmitting(true);
@@ -404,6 +518,13 @@ public class PrimaryAttackKnife : MonoBehaviour
             }
 
             Debug.Log($"⚔️ [PrimaryAttackKnife] Executando Golpe {comboStep}/{maxComboSteps} do Combo!");
+
+            bool isAxeAttack = IsAxeEquipped();
+            bool isDaggerAttack = IsDaggerEquipped();
+            if (isAxeAttack || isDaggerAttack)
+            {
+                animator.applyRootMotion = false;
+            }
 
             animator.ResetTrigger("Attack");
             animator.SetInteger("ComboStep", comboStep);
@@ -452,18 +573,8 @@ public class PrimaryAttackKnife : MonoBehaviour
                 float stepSpeedMult = 1.0f;
                 
                 // Verifica qual arma está equipada
-                Player_WeaponManager wm = GetComponent<Player_WeaponManager>();
-                bool isAxe = false;
-                bool isDagger = false;
-                if (wm != null && wm.rightHand != null && wm.rightHand.childCount > 0)
-                {
-                    WeaponOffset offsetData = wm.rightHand.GetChild(0).GetComponent<WeaponOffset>();
-                    if (offsetData != null)
-                    {
-                        isAxe = offsetData.weaponType == WeaponType.Axe;
-                        isDagger = offsetData.weaponType == WeaponType.Dagger;
-                    }
-                }
+                bool isAxe = IsAxeEquipped();
+                bool isDagger = IsDaggerEquipped();
 
                 if (isAxe)
                 {
@@ -495,17 +606,128 @@ public class PrimaryAttackKnife : MonoBehaviour
         }
     }
 
+    private bool TryGetMouseAimDirection(out Vector3 mouseDir)
+    {
+        mouseDir = Vector3.zero;
+        Camera cam = Camera.main;
+        if (cam == null) return false;
+
+        Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+        Plane playerPlane = new Plane(Vector3.up, transform.position);
+        if (!playerPlane.Raycast(ray, out float enter)) return false;
+
+        Vector3 worldPoint = ray.GetPoint(enter);
+        Vector3 dir = Vector3.ProjectOnPlane(worldPoint - transform.position, Vector3.up);
+        if (dir.sqrMagnitude <= 0.0004f) return false;
+
+        mouseDir = dir.normalized;
+        return true;
+    }
+
+    private void CaptureAttackGuideDirection()
+    {
+        // Direção base sempre ancorada em para onde o player está olhando (ou se movendo com WASD)
+        Vector3 baseForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        PlayerM pm = GetComponent<PlayerM>();
+        if (pm == null) pm = GetComponentInParent<PlayerM>();
+        if (pm != null && pm.MoveDirection.sqrMagnitude > 0.01f)
+        {
+            baseForward = Vector3.ProjectOnPlane(pm.MoveDirection, Vector3.up);
+        }
+        if (baseForward.sqrMagnitude <= 0.0001f) baseForward = Vector3.forward;
+        baseForward.Normalize();
+
+        // Quando em MouseAim, o mouse apenas dá um leve ajuste SE estiver à frente do player (<= 80°),
+        // limitado a maxMeleeMouseSteerAngle. Clicar atrás do player JAMAIS gira o personagem 180°!
+        if (AimSettings.IsMouseAim && maxMeleeMouseSteerAngle > 0.5f && TryGetMouseAimDirection(out Vector3 mouseDir))
+        {
+            float angleToMouse = Vector3.Angle(baseForward, mouseDir);
+            if (angleToMouse <= 80f)
+            {
+                float maxRadians = maxMeleeMouseSteerAngle * Mathf.Deg2Rad;
+                attackGuideDirection = Vector3.RotateTowards(baseForward, mouseDir, maxRadians, 0f).normalized;
+                return;
+            }
+        }
+
+        attackGuideDirection = baseForward;
+    }
+
+    private void ApplyInitialSmallConeSnap()
+    {
+        // Machado usa apenas rotação suave sutil (sem snap instantâneo brusco no clique)
+        if (IsAxeEquipped()) return;
+
+        Vector3 assisted = GetAimAssistDirection(useAttackGuide: true);
+        if (assisted.sqrMagnitude <= 0.0001f) return;
+
+        GetAimAssistSettings(out _, out float coneAngle);
+        float maxInstantSnapAngle = Mathf.Clamp(coneAngle * 0.5f, 6f, 25f);
+        Vector3 currentFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+        if (currentFwd.sqrMagnitude > 0.0001f && Vector3.Angle(currentFwd, assisted) <= maxInstantSnapAngle)
+        {
+            transform.rotation = Quaternion.LookRotation(assisted, Vector3.up);
+        }
+    }
+
+    public float GetEffectiveAimAssistSmoothing()
+    {
+        if (IsAxeEquipped())
+        {
+            return Mathf.Max(1f, axeAimAssistSmoothing);
+        }
+        return Mathf.Max(1f, aimAssistSmoothing);
+    }
+
+    public Vector3 GetMeleeAttackFacingDirection()
+    {
+        if (!HasDrawnMeleeWeapon())
+        {
+            return Vector3.zero;
+        }
+
+        Vector3 assisted = GetAimAssistDirection(useAttackGuide: true);
+        if (assisted.sqrMagnitude > 0.0001f)
+        {
+            return assisted;
+        }
+
+        // Sem alvo dentro do cone estreito: mantém a direção ancorada no olhar do player (com eventual leve ajuste frontal do mouse)
+        if (attackGuideDirection.sqrMagnitude > 0.0001f)
+        {
+            return attackGuideDirection;
+        }
+
+        return Vector3.zero;
+    }
+
     public Vector3 GetAimAssistDirection()
     {
-        PlayerM movement = GetComponent<PlayerM>() ?? GetComponentInParent<PlayerM>();
-        Vector3 inputDirection = movement != null ? movement.MoveDirection : Vector3.zero;
-        inputDirection = Vector3.ProjectOnPlane(inputDirection, Vector3.up).normalized;
-        bool hasMovementIntent = inputDirection.sqrMagnitude > 0.0001f;
-        Vector3 aimDirection = hasMovementIntent
-            ? inputDirection
-            : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+        return GetAimAssistDirection(useAttackGuide: false);
+    }
 
+    private Vector3 GetAimAssistDirection(bool useAttackGuide)
+    {
         GetAimAssistSettings(out float searchRange, out float coneAngle);
+        float halfConeAngle = Mathf.Clamp(coneAngle * 0.5f, 4f, 45f);
+
+        Vector3 guideDir = Vector3.zero;
+        if (useAttackGuide && attackGuideDirection.sqrMagnitude > 0.0001f)
+        {
+            guideDir = attackGuideDirection;
+        }
+        else if (AimSettings.IsMouseAim && TryGetMouseAimDirection(out Vector3 mouseDir))
+        {
+            guideDir = mouseDir;
+        }
+        else
+        {
+            guideDir = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        }
+
+        if (guideDir.sqrMagnitude <= 0.0001f) return Vector3.zero;
+        guideDir.Normalize();
+
         int layerMask = enemyLayerMask.value == 0 ? Physics.AllLayers : enemyLayerMask.value;
         Collider[] nearbyColliders = Physics.OverlapSphere(
             transform.position,
@@ -513,10 +735,8 @@ public class PrimaryAttackKnife : MonoBehaviour
             layerMask,
             QueryTriggerInteraction.Ignore);
 
-        GameObject closestTarget = null;
-        float closestDistance = float.PositiveInfinity;
-        GameObject coneTarget = null;
-        float coneScore = float.PositiveInfinity;
+        Vector3 bestDirection = Vector3.zero;
+        float bestScore = float.PositiveInfinity;
         HashSet<GameObject> evaluatedTargets = new HashSet<GameObject>();
 
         foreach (Collider nearbyCollider in nearbyColliders)
@@ -524,46 +744,38 @@ public class PrimaryAttackKnife : MonoBehaviour
             GameObject target = ResolveEnemyTarget(nearbyCollider);
             if (target == null || !evaluatedTargets.Add(target)) continue;
 
-            Vector3 toTarget = Vector3.ProjectOnPlane(target.transform.position - transform.position, Vector3.up);
+            // Usa o ponto mais próximo da superfície do colisor (muito mais preciso em Bosses/Casulo grandes)
+            Vector3 targetPoint = nearbyCollider.bounds.ClosestPoint(transform.position);
+            Vector3 toTarget = Vector3.ProjectOnPlane(targetPoint - transform.position, Vector3.up);
+            if (toTarget.sqrMagnitude <= 0.001f)
+            {
+                toTarget = Vector3.ProjectOnPlane(target.transform.position - transform.position, Vector3.up);
+            }
+
             float distance = toTarget.magnitude;
             if (distance <= 0.001f || distance > searchRange) continue;
 
-            if (distance <= aimAssistCloseRange)
-            {
-                if (distance < closestDistance)
-                {
-                    closestDistance = distance;
-                    closestTarget = target;
-                }
-                continue;
-            }
+            Vector3 dirToTarget = toTarget / distance;
+            float angle = Vector3.Angle(guideDir, dirToTarget);
 
-            float angle = Vector3.Angle(aimDirection, toTarget);
-            if (angle > coneAngle * 0.5f) continue;
+            // RESPEITA RIGOROSAMENTE o cone pequeno ao redor da direção do mouse/guia:
+            // Pilares ou inimigos que nasçam do lado ou atrás JAMAIS roubam a mira!
+            if (angle > halfConeAngle) continue;
 
-            float score = (distance / searchRange) + (angle / (coneAngle * 0.5f));
-            if (score < coneScore)
-            {
-                coneScore = score;
-                coneTarget = target;
-            }
-        }
+            // Pontuação: prioriza quem está mais alinhado com o mouse, com leve desempate por proximidade.
+            // Pilares recebem leve penalidade apenas se um Boss/Inimigo real estiver dentro do mesmo cone estreito.
+            bool isPillar = target.GetComponent<CrystalPillar>() != null || target.GetComponentInParent<CrystalPillar>() != null;
+            float pillarTiebreakPenalty = isPillar ? 6.0f : 0f;
+            float score = angle + (distance * 1.15f) + pillarTiebreakPenalty;
 
-        GameObject selectedTarget = closestTarget ?? coneTarget;
-        Vector3 targetDirection = Vector3.zero;
-        if (selectedTarget != null)
-        {
-            targetDirection = Vector3.ProjectOnPlane(
-                selectedTarget.transform.position - transform.position,
-                Vector3.up);
-            if (targetDirection.sqrMagnitude > 0.0001f)
+            if (score < bestScore)
             {
-                targetDirection.Normalize();
-                return targetDirection;
+                bestScore = score;
+                bestDirection = dirToTarget;
             }
         }
 
-        return Vector3.zero;
+        return bestDirection;
     }
 
     private void GetAimAssistSettings(out float searchRange, out float coneAngle)
@@ -583,6 +795,11 @@ public class PrimaryAttackKnife : MonoBehaviour
             searchRange = daggerAimAssistRange;
             coneAngle = daggerAimAssistConeAngle;
         }
+        else if ((weapon != null && weapon.weaponType == WeaponType.Axe) || IsAxeEquipped())
+        {
+            searchRange = axeAimAssistRange;
+            coneAngle = axeAimAssistConeAngle;
+        }
     }
 
     private GameObject ResolveEnemyTarget(Collider collider)
@@ -598,13 +815,43 @@ public class PrimaryAttackKnife : MonoBehaviour
         return null;
     }
 
+    private bool ActiveAttackHasAnimationEvents()
+    {
+        if (animator == null || !animator.isActiveAndEnabled) return false;
+
+        AnimatorClipInfo[] nextClips = animator.GetNextAnimatorClipInfo(0);
+        if (CheckClipsForHitboxEvent(nextClips)) return true;
+
+        AnimatorClipInfo[] curClips = animator.GetCurrentAnimatorClipInfo(0);
+        if (CheckClipsForHitboxEvent(curClips)) return true;
+
+        return IsAxeEquipped();
+    }
+
+    private bool CheckClipsForHitboxEvent(AnimatorClipInfo[] clips)
+    {
+        if (clips == null) return false;
+        for (int i = 0; i < clips.Length; i++)
+        {
+            AnimationClip clip = clips[i].clip;
+            if (clip == null || clip.events == null) continue;
+            for (int e = 0; e < clip.events.Length; e++)
+            {
+                string fn = clip.events[e].functionName;
+                if (fn == "EnableHitbox" || fn == "OpenAttackWindow")
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private System.Collections.IEnumerator BackupAttackSequenceCoroutine()
     {
-        eventFiredEnableHitbox = false;
-        eventFiredDisableHitbox = false;
-        eventFiredOpenWindow = false;
+        // Aguarda 1 frame para o Animator iniciar a transição ao clipe do golpe atual
+        yield return null;
 
-        // Fator de escala da velocidade de ataque (quanto mais rápido o ataque, menor o delay)
         float speedMultiplier = 1f;
         if (playerAttributes != null)
         {
@@ -615,24 +862,36 @@ public class PrimaryAttackKnife : MonoBehaviour
                 speedMultiplier *= daggerThirdAttackSpeedMultiplier;
             }
         }
-        // Evitar divisão por zero ou velocidades negativas
-        if (speedMultiplier <= 0f) speedMultiplier = 1f;
+        if (speedMultiplier <= 0.1f) speedMultiplier = 1f;
 
-        // 1. Aguarda para ativar o colisor de dano (ajustável no Inspector)
+        // Se o clipe tem Animation Events reais (ex.: todos os golpes do Machado), NÃO atropela os eventos!
+        // Apenas mantém um failsafe generoso contra travamento caso alguma transição seja interrompida.
+        if (ActiveAttackHasAnimationEvents())
+        {
+            float failsafeWait = Mathf.Clamp(1.65f / speedMultiplier, 0.75f, 2.2f);
+            yield return new WaitForSeconds(failsafeWait);
+
+            if (isAttacking && !eventFiredOpenWindow)
+            {
+                if (isHitboxActive) DisableHitbox();
+                OpenAttackWindow();
+            }
+            yield break;
+        }
+
+        // Fallback apenas para animações customizadas sem Animation Events
         yield return new WaitForSeconds(currentHitDelay / speedMultiplier);
         if (!eventFiredEnableHitbox)
         {
             EnableHitbox();
         }
 
-        // 2. Aguarda a duração ativa do golpe (ajustável no Inspector)
         yield return new WaitForSeconds(currentHitDuration / speedMultiplier);
         if (!eventFiredDisableHitbox)
         {
             DisableHitbox();
         }
 
-        // 3. Libera o próximo clique de ataque (por volta de 0.1s após desativar o hitbox)
         yield return new WaitForSeconds(0.1f / speedMultiplier);
         if (!eventFiredOpenWindow)
         {
@@ -640,22 +899,95 @@ public class PrimaryAttackKnife : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Varredura ativa em arco frontal (Ataques 1-3) e impacto pesado em área (Ataque 4) para o Machado.
+    /// Complementa o colisor fino da lâmina garantindo detecção limpa e consistente no Ataque 2 e Ataque 4.
+    /// </summary>
+    private void PerformActiveMeleeSweep()
+    {
+        if (!isHitboxActive || !isAttacking) return;
+
+        float rangeScale = playerAttributes != null ? Mathf.Clamp(playerAttributes.weaponRangeMelee, 0.7f, 2.5f) : 1f;
+        Vector3 playerFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (playerFwd.sqrMagnitude < 0.0001f) playerFwd = Vector3.forward;
+        playerFwd.Normalize();
+
+        if (comboStep == 4)
+        {
+            // Ataque 4 (Slam pesado com duas mãos): impacto generoso na frente do player
+            Vector3 slamCenter = transform.position + Vector3.up * 0.9f + playerFwd * (1.70f * rangeScale);
+            float slamRadius = 2.55f * rangeScale;
+            Collider[] slamHits = Physics.OverlapSphere(slamCenter, slamRadius, ~0, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < slamHits.Length; i++)
+            {
+                Collider col = slamHits[i];
+                if (col == null || col.transform.IsChildOf(transform)) continue;
+
+                Vector3 closest = col.bounds.ClosestPoint(slamCenter);
+                if (Mathf.Abs(closest.y - slamCenter.y) > 2.6f) continue;
+
+                RochaGeocinese orb = col.GetComponent<RochaGeocinese>();
+                if (orb == null) orb = col.GetComponentInParent<RochaGeocinese>();
+                if (orb != null)
+                {
+                    orb.AcionarOrbe();
+                    continue;
+                }
+
+                RegisterHit(col);
+            }
+            return;
+        }
+
+        // Ataques 1, 2 e 3: arco frontal amplo de corte horizontal (corrige o Ataque 2 rápido que falhava no BoxCollider fino)
+        Vector3 sweepOrigin = transform.position + Vector3.up * 1.0f;
+        float reach = (comboStep == 2 ? 3.25f : 3.05f) * rangeScale;
+        float halfArcAngle = comboStep == 2 ? 80f : 72f;
+
+        Collider[] hits = Physics.OverlapSphere(sweepOrigin, reach, ~0, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider col = hits[i];
+            if (col == null || col.transform.IsChildOf(transform)) continue;
+
+            Vector3 closest = col.bounds.ClosestPoint(sweepOrigin);
+            if (Mathf.Abs(closest.y - sweepOrigin.y) > 2.35f) continue;
+
+            Vector3 flatToTarget = Vector3.ProjectOnPlane(closest - sweepOrigin, Vector3.up);
+            float flatDist = flatToTarget.magnitude;
+            if (flatDist > reach) continue;
+
+            bool withinArc = flatDist <= 1.25f || Vector3.Angle(playerFwd, flatToTarget / flatDist) <= halfArcAngle;
+            if (!withinArc) continue;
+
+            RochaGeocinese orb = col.GetComponent<RochaGeocinese>();
+            if (orb == null) orb = col.GetComponentInParent<RochaGeocinese>();
+            if (orb != null)
+            {
+                orb.AcionarOrbe();
+                continue;
+            }
+
+            RegisterHit(col);
+        }
+    }
+
     public void RegisterHit(Collider enemyCollider)
     {
-        if (!isHitboxActive) return;
+        if (!isHitboxActive || enemyCollider == null) return;
 
-        // Busca DummyHealth, ShardSwarmHealth ou InvulnerableShieldNPC
-        DummyHealth enemy = enemyCollider.GetComponent<DummyHealth>()
-                         ?? enemyCollider.GetComponentInParent<DummyHealth>();
+        // Busca explícita (sem ?? em UnityEngine.Object, que pode falhar em colisores filhos!)
+        DummyHealth enemy = enemyCollider.GetComponent<DummyHealth>();
+        if (enemy == null) enemy = enemyCollider.GetComponentInParent<DummyHealth>();
 
-        ShardSwarmHealth swarmEnemy = enemyCollider.GetComponent<ShardSwarmHealth>()
-                                   ?? enemyCollider.GetComponentInParent<ShardSwarmHealth>();
+        ShardSwarmHealth swarmEnemy = enemyCollider.GetComponent<ShardSwarmHealth>();
+        if (swarmEnemy == null) swarmEnemy = enemyCollider.GetComponentInParent<ShardSwarmHealth>();
 
-        InvulnerableShieldNPC invShield = enemyCollider.GetComponent<InvulnerableShieldNPC>()
-                                       ?? enemyCollider.GetComponentInParent<InvulnerableShieldNPC>();
+        InvulnerableShieldNPC invShield = enemyCollider.GetComponent<InvulnerableShieldNPC>();
+        if (invShield == null) invShield = enemyCollider.GetComponentInParent<InvulnerableShieldNPC>();
 
-        MerchantVFX merchantVfx = enemyCollider.GetComponent<MerchantVFX>()
-                               ?? enemyCollider.GetComponentInParent<MerchantVFX>();
+        MerchantVFX merchantVfx = enemyCollider.GetComponent<MerchantVFX>();
+        if (merchantVfx == null) merchantVfx = enemyCollider.GetComponentInParent<MerchantVFX>();
 
         if (merchantVfx != null)
         {
@@ -818,7 +1150,7 @@ public class PrimaryAttackKnife : MonoBehaviour
 
     public void SetTrailsEmitting(bool active)
     {
-        if (weaponTrail != null)
+        if (weaponTrail != null && weaponTrail.emitting != active)
         {
             if (active) weaponTrail.Clear();
             weaponTrail.emitting = active;
@@ -827,9 +1159,9 @@ public class PrimaryAttackKnife : MonoBehaviour
         TrailRenderer[] childTrails = GetComponentsInChildren<TrailRenderer>(true);
         foreach (var t in childTrails)
         {
-            if (t != null && t.gameObject.activeInHierarchy)
+            if (t != null && t.emitting != active)
             {
-                if (active) t.Clear();
+                if (active && t.gameObject.activeInHierarchy) t.Clear();
                 t.emitting = active;
             }
         }
@@ -838,6 +1170,21 @@ public class PrimaryAttackKnife : MonoBehaviour
     // Eventos de Animação (ou chamados pela corrotina de backup)
     public void EnableHitbox()
     {
+        // Ignora Animation Events residuais de clipes de armas não-melee (ex: SideBoomerang)
+        // quando PrimaryAttackKnife não é a arma ativa ou não iniciou um golpe melee.
+        if (!hasWeapon || !isAttacking)
+        {
+            isHitboxActive = false;
+            if (currentHitbox != null) currentHitbox.enabled = false;
+            return;
+        }
+
+        // Proteção anti-duplicação: impede que um segundo Animation Event no mesmo golpe limpe enemiesHitInThisAttack e cause hit duplo!
+        if (eventFiredEnableHitbox && isHitboxActive)
+        {
+            return;
+        }
+
         eventFiredEnableHitbox = true;
         isHitboxActive = true;
         enemiesHitInThisAttack.Clear();
@@ -856,10 +1203,21 @@ public class PrimaryAttackKnife : MonoBehaviour
             }
             hb.primaryAttackScript = this;
         }
+
+        if (IsAxeEquipped())
+        {
+            PerformActiveMeleeSweep();
+        }
     }
 
     public void DisableHitbox()
     {
+        // Ignora evento residual DisableHitbox vindo de um clipe anterior ainda em crossfade
+        if (isAttacking && !eventFiredEnableHitbox && (Time.time - lastAttackTime < 0.08f))
+        {
+            return;
+        }
+
         eventFiredDisableHitbox = true;
         isHitboxActive = false;
         if (currentHitbox != null) currentHitbox.enabled = false;
@@ -869,10 +1227,25 @@ public class PrimaryAttackKnife : MonoBehaviour
 
     public void OpenAttackWindow()
     {
+        if (!hasWeapon || !isAttacking)
+        {
+            isHitboxActive = false;
+            if (currentHitbox != null) currentHitbox.enabled = false;
+            return;
+        }
+
+        // Proteção crítica anti-duplicação / anti-crossfade:
+        // Ignora OpenAttackWindow duplicado no mesmo frame ou residual dos primeiros 0.05s de um novo golpe!
+        if (Time.frameCount == lastAttackStartFrame || (Time.time - lastAttackTime < 0.05f))
+        {
+            return;
+        }
+
         eventFiredOpenWindow = true;
+        if (animator != null) animator.applyRootMotion = false;
         
-        // Proteção para evitar consumir buffer quase instantaneamente com menos de 0.15s de ataque
-        if (hasBufferedAttack && (Time.time - lastAttackTime >= 0.15f))
+        // Proteção leve (0.08s) para funcionar bem inclusive com alta Attack Speed
+        if (hasBufferedAttack && (Time.time - lastAttackTime >= 0.08f))
         {
             hasBufferedAttack = false;
             Debug.Log("[PrimaryAttackKnife] Consumindo ataque buffered.");
@@ -896,6 +1269,8 @@ public class PrimaryAttackKnife : MonoBehaviour
         comboStep = 0;
         canAttack = true;
 
+        if (animator != null) animator.applyRootMotion = false;
+
         SetTrailsEmitting(false);
 
         if (animator != null)
@@ -910,14 +1285,9 @@ public class PrimaryAttackKnife : MonoBehaviour
 
     public float GetComboResetTime()
     {
-        Player_WeaponManager wm = GetComponent<Player_WeaponManager>() ?? GetComponentInParent<Player_WeaponManager>();
-        if (wm != null && wm.rightHand != null && wm.rightHand.childCount > 0)
+        if (IsAxeEquipped())
         {
-            WeaponOffset offset = wm.rightHand.GetChild(0).GetComponent<WeaponOffset>();
-            if (offset != null && offset.weaponType == WeaponType.Axe)
-            {
-                return 2.5f; // Machado ganha 2.5 segundos de margem
-            }
+            return 2.5f; // Machado ganha 2.5 segundos de margem para nunca expirar durante o Ataque 4
         }
         return (comboResetTime > 0f) ? comboResetTime : 1.8f;
     }
@@ -978,6 +1348,7 @@ public class PrimaryAttackKnife : MonoBehaviour
         }
 
         if (equippedWeaponHitbox != null) equippedWeaponHitbox.enabled = false;
+        SetTrailsEmitting(false);
     }
 
     public void EquipDaggerWeapon(Collider daggerHitbox)
@@ -1009,6 +1380,7 @@ public class PrimaryAttackKnife : MonoBehaviour
         hasWeapon = true;
 
         ApplyWeaponRangeScale();
+        SetTrailsEmitting(false);
     }
 
     public void EquipSwordWeapon(Collider swordHitbox)
@@ -1037,6 +1409,7 @@ public class PrimaryAttackKnife : MonoBehaviour
         hasWeapon = true;
 
         ApplyWeaponRangeScale();
+        SetTrailsEmitting(false);
     }
 
 
@@ -1074,6 +1447,7 @@ public class PrimaryAttackKnife : MonoBehaviour
         hasWeapon = true;
 
         ApplyWeaponRangeScale();
+        SetTrailsEmitting(false);
     }
 
     // --- Métodos de SFX para Swing do Machado (Animation Events) ---

@@ -1806,7 +1806,7 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.75
+  m_Radius: 0.4
   m_Height: 2
   m_Direction: 1
   m_Center: {x: 0, y: 1, z: 0}
@@ -1896,7 +1896,7 @@ MonoBehaviour:
   attackScript: {fileID: 399265535294509767}
   playerAnimator: {fileID: 3618305479678570340}
   currentWeapon: {fileID: 0}
-  isWeaponDrawn: 1
+  isWeaponDrawn: 0
   holsterKey: 103
   holsterDelay: 0.6
   drawDelay: 0.3
@@ -1996,14 +1996,14 @@ MonoBehaviour:
   keyRight: 100
   walkSpeed: 5
   sprintSpeed: 10
-  rotationSpeed: 10
+  rotationSpeed: 18
   acceleration: 15
   hitboxMoveSpeed: 5
   hitboxRotationSpeed: 3
   hitboxAnimSpeed: 1
-  maxStepHeight: 0.35
-  stepCheckDistance: 0.45
-  stepSmoothSpeed: 8
+  maxStepHeight: 0.18
+  stepCheckDistance: 0.42
+  stepSmoothSpeed: 6
   groundCheck: {fileID: 9042672255904056496}
   whatIsGround:
     serializedVersion: 2
@@ -4414,7 +4414,7 @@ Animator:
   m_Controller: {fileID: 9100000, guid: b06cbbe08fe816e41b5cc3db0dc1afa9, type: 2}
   m_CullingMode: 0
   m_UpdateMode: 0
-  m_ApplyRootMotion: 1
+  m_ApplyRootMotion: 0
   m_LinearVelocityBlending: 0
   m_StabilizeFeet: 0
   m_AnimatePhysics: 0
@@ -4436,7 +4436,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PrimaryAttackKnife
   attackKey: 113
-  hasWeapon: 1
+  hasWeapon: 0
   animator: {fileID: 3618305479678570340}
   playerRb: {fileID: 5240561299179774875}
   playerHealth: {fileID: 6793213990562782912}
@@ -4447,12 +4447,12 @@ MonoBehaviour:
   daggerRange: 6
   swordRange: 7
   axeRange: 7.5
-  aimAssistRange: 6
+  aimAssistRange: 5
   daggerAimAssistRange: 5
-  aimAssistConeAngle: 80
-  daggerAimAssistConeAngle: 70
+  aimAssistConeAngle: 36
+  daggerAimAssistConeAngle: 42
   aimAssistCloseRange: 2
-  aimAssistSmoothing: 8
+  aimAssistSmoothing: 14
   enemyLayerMask:
     serializedVersion: 2
     m_Bits: 4294967295

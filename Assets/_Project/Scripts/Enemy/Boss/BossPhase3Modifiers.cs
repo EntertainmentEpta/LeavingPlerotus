@@ -23,14 +23,14 @@ public class BossPhase3Modifiers : MonoBehaviour
 
     [Header("Modificadores da Fase 3")]
     [Tooltip("Multiplicador de velocidade do NavMeshAgent ao entrar na Fase 3.\n" +
-             "1.4 = +40% de velocidade de perseguição.")]
+             "1.15 = +15% de velocidade de perseguição natural (sem deslizar no chão).")]
     [Range(1f, 3f)]
-    public float speedMultiplier = 1.4f;
+    public float speedMultiplier = 1.15f;
 
     [Tooltip("Multiplicador de cooldown para ataques terrestres da Fase 3.\n" +
-             "0.5 = 50% menos tempo de recarga. Lido por scripts de ataque externos.")]
+             "0.75 = 25% menos tempo de recarga.")]
     [Range(0.1f, 1f)]
-    public float attackCooldownMultiplier = 0.5f;
+    public float attackCooldownMultiplier = 0.75f;
 
     [Header("Debug")]
     public bool showDebugLog = true;

@@ -44,6 +44,12 @@ public class CristalCasulo : MonoBehaviour
     public float velocidadeOrbitaMinima = 35f;
     [Tooltip("Velocidade máxima de rotação (Janela RÁPIDA de escudo).")]
     public float velocidadeOrbitaMaxima = 220f;
+    [Tooltip("Chance (0 a 1) de um orbe reaparecer sozinho após ser destruído.")]
+    [Range(0f, 1f)] public float chanceRegeneracaoOrbe = 0.50f;
+    [Tooltip("Tempo de espera (segundos) quando um orbe consegue se regenerar.")]
+    public float delayRegeneracaoOrbe = 6.5f;
+    [Tooltip("Tempo de respiro (segundos) após TODOS os orbes serem limpos antes de invocar uma nova leva.")]
+    public float tempoRecargaOndaOrbes = 11.0f;
 
     [Header("Efeitos Visuais (VFX)")]
     [Tooltip("Prefab do efeito de impacto ao receber dano.")]
@@ -63,12 +69,18 @@ public class CristalCasulo : MonoBehaviour
     private GameObject playerNaCena;
     private bool estaMorto = false;
 
-    // Threshold de Vida (50% HP)
+    // Threshold de Vida (75% HP)
     private bool reacao50Ativada = false;
+    private bool ondaOrbesAgendada = false;
     private List<RochaGeocinese> rochasGeocineseInstanciadas = new List<RochaGeocinese>();
+    private float anguloOrbitaGlobal = 0f;
+    private float velocidadeOrbitaAtual = 60f;
+
+    public float AnguloOrbitaGlobal => anguloOrbitaGlobal;
 
     private void Awake()
     {
+        gameObject.tag = "Enemy";
         meuHealth = GetComponent<DummyHealth>();
         meuMeshFilter = GetComponentInChildren<MeshFilter>();
         if (meuMeshFilter != null)
@@ -119,6 +131,16 @@ public class CristalCasulo : MonoBehaviour
 
         AtualizarVisual();
         VerificarDano();
+
+        if (reacao50Ativada)
+        {
+            float rawWave = (Mathf.Sin(Time.time * 1.0f) + 1f) * 0.5f;
+            float smoothWave = Mathf.SmoothStep(0f, 1f, rawWave);
+            float minVel = Mathf.Clamp(velocidadeOrbitaMinima, 40f, 95f);
+            float maxVel = Mathf.Clamp(velocidadeOrbitaMaxima, 115f, 175f);
+            velocidadeOrbitaAtual = Mathf.Lerp(minVel, maxVel, smoothWave);
+            anguloOrbitaGlobal = (anguloOrbitaGlobal + velocidadeOrbitaAtual * Time.deltaTime) % 360f;
+        }
     }
 
     private void VerificarDano()
@@ -146,10 +168,7 @@ public class CristalCasulo : MonoBehaviour
                 bossHealth.TakeDamage(danoTomado); 
             }
 
-            if (vfxKnockbackPrefab != null)
-            {
-                Instantiate(vfxKnockbackPrefab, transform.position + Vector3.up * 1.5f, Quaternion.identity);
-            }
+            // Removido o antigo vfxKnockbackPrefab (que instanciava uma Bomb_TEMP explodindo no player ao bater no Casulo!)
 
             vidaAnterior = meuHealth.CurrentHealth;
 
@@ -178,26 +197,37 @@ public class CristalCasulo : MonoBehaviour
     /// </summary>
     public void AtivarEscudoGeocinese()
     {
-        for (int i = 0; i < quantidadeRochasGeocinese; i++)
+        int total = Mathf.Max(1, quantidadeRochasGeocinese);
+        for (int i = 0; i < total; i++)
         {
-            float angulo = i * (360f / quantidadeRochasGeocinese);
-            CriarOuSubstituirOrbe(angulo);
+            CriarOuSubstituirOrbe(i);
         }
     }
 
-    private void CriarOuSubstituirOrbe(float angulo)
+    private void CriarOuSubstituirOrbe(int slotIndex)
     {
+        int totalSlots = Mathf.Max(1, quantidadeRochasGeocinese);
+        float offsetAngular = slotIndex * (360f / totalSlots);
+        float raioEfetivo = Mathf.Max(3.45f, raioOrbitaRochas);
+        float angRad = ((anguloOrbitaGlobal + offsetAngular) % 360f) * Mathf.Deg2Rad;
+        Vector3 spawnPos = transform.position + new Vector3(
+            Mathf.Cos(angRad) * raioEfetivo,
+            Mathf.Clamp(alturaDoChaoRochas, 1.45f, 2.2f),
+            Mathf.Sin(angRad) * raioEfetivo
+        );
+
         GameObject objRocha = null;
 
         if (rochaOrbitantePrefab != null)
         {
-            objRocha = Instantiate(rochaOrbitantePrefab, transform.position, Quaternion.identity);
+            objRocha = Instantiate(rochaOrbitantePrefab, spawnPos, Quaternion.identity);
         }
         else
         {
             // Fallback Procedural de Rocha de Geocinese
             objRocha = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            objRocha.name = $"RochaGeocinese_Procedural_{Random.Range(100, 999)}";
+            objRocha.name = $"RochaGeocinese_Procedural_{slotIndex}";
+            objRocha.transform.position = spawnPos;
             objRocha.transform.localScale = new Vector3(0.8f, 1.4f, 0.8f);
 
             Renderer r = objRocha.GetComponent<Renderer>();
@@ -210,26 +240,64 @@ public class CristalCasulo : MonoBehaviour
         RochaGeocinese rochaScript = objRocha.GetComponent<RochaGeocinese>();
         if (rochaScript == null) rochaScript = objRocha.AddComponent<RochaGeocinese>();
 
-        rochaScript.ConfigurarOrbita(this, angulo, raioOrbitaRochas, alturaDoChaoRochas, velocidadeOrbitaMinima, velocidadeOrbitaMaxima);
+        rochaScript.ConfigurarOrbita(this, offsetAngular, raioEfetivo, alturaDoChaoRochas, velocidadeOrbitaMinima, velocidadeOrbitaMaxima, slotIndex);
         rochasGeocineseInstanciadas.Add(rochaScript);
     }
 
     /// <summary>
-    /// Chamado pelo Orbe quando ele é arremessado e destruído para recriar um novo orbe do solo após alguns segundos.
+    /// Chamado pelo Orbe quando ele é arremessado e destruído.
+    /// Usa chance reduzida de regeneração individual; se todos os orbes forem limpos, dá uma janela de respiro antes da próxima leva.
     /// </summary>
-    public void AgendarRegeneracaoDeOrbe(float delaySegundos)
+    public void AgendarRegeneracaoDeOrbe(float delaySegundos, int slotIndex = 0)
     {
         if (estaMorto || !reacao50Ativada) return;
-        StartCoroutine(RotinaRegenerarOrbe(delaySegundos));
+
+        rochasGeocineseInstanciadas.RemoveAll(r => r == null);
+
+        if (Random.value <= chanceRegeneracaoOrbe)
+        {
+            float delayReal = Mathf.Max(delaySegundos, delayRegeneracaoOrbe);
+            StartCoroutine(RotinaRegenerarOrbe(delayReal, slotIndex));
+        }
+        else if (!ondaOrbesAgendada)
+        {
+            StartCoroutine(VerificarRecargaOndaOrbes());
+        }
     }
 
-    private IEnumerator RotinaRegenerarOrbe(float delaySegundos)
+    private IEnumerator VerificarRecargaOndaOrbes()
+    {
+        ondaOrbesAgendada = true;
+        // Espera 1 frame para o Destroy(gameObject) do orbe atual concluir
+        yield return null;
+
+        rochasGeocineseInstanciadas.RemoveAll(r => r == null);
+        if (rochasGeocineseInstanciadas.Count > 0)
+        {
+            ondaOrbesAgendada = false;
+            yield break;
+        }
+
+        // Todos os orbes foram limpos: janela justa de ataque no Casulo antes de invocar novos orbes
+        yield return new WaitForSeconds(tempoRecargaOndaOrbes);
+        ondaOrbesAgendada = false;
+
+        if (!estaMorto && reacao50Ativada)
+        {
+            rochasGeocineseInstanciadas.RemoveAll(r => r == null);
+            if (rochasGeocineseInstanciadas.Count == 0)
+            {
+                AtivarEscudoGeocinese();
+            }
+        }
+    }
+
+    private IEnumerator RotinaRegenerarOrbe(float delaySegundos, int slotIndex)
     {
         yield return new WaitForSeconds(delaySegundos);
         if (!estaMorto && reacao50Ativada)
         {
-            float anguloAleatorio = Random.Range(0f, 360f);
-            CriarOuSubstituirOrbe(anguloAleatorio);
+            CriarOuSubstituirOrbe(slotIndex);
         }
     }
 

@@ -174,9 +174,10 @@ public class PlayerHealth : MonoBehaviour
         maxArmor = defaultMaxArmor;
         currentArmor = defaultMaxArmor;
 
-        // Limpa debuffs de solo e lentidão
+        // Limpa debuffs de solo, lentidão e miasma tóxico
         PlayerDebuffs debuffs = GetComponent<PlayerDebuffs>() ?? GetComponentInChildren<PlayerDebuffs>();
         if (debuffs != null) debuffs.ResetAllDebuffs();
+        ToxicMiasmaStatus.ClearFromPlayer(gameObject);
         if (playerMovement != null) playerMovement.debuffSpeedMultiplier = 1.0f;
         ClearActiveAdrenaline();
 
@@ -437,9 +438,10 @@ public class PlayerHealth : MonoBehaviour
         maxArmor = defaultMaxArmor;
         currentArmor = defaultMaxArmor;
 
-        // Limpa debuffs de solo e lentidão
+        // Limpa debuffs de solo, lentidão e miasma tóxico
         PlayerDebuffs debuffs = GetComponent<PlayerDebuffs>() ?? GetComponentInChildren<PlayerDebuffs>();
         if (debuffs != null) debuffs.ResetAllDebuffs();
+        ToxicMiasmaStatus.ClearFromPlayer(gameObject);
         if (playerMovement != null) playerMovement.debuffSpeedMultiplier = 1.0f;
         ClearActiveAdrenaline();
 
@@ -1088,13 +1090,16 @@ public class PlayerHealth : MonoBehaviour
             if (dashScript.isDashing || dashScript.IsPerfectDodgeInvulnerable) return false;
         }
 
-        if (sequence != null)
-        {
-            // Independe da inicializacao de UI ter concluido na arena.
-            if (playerMovement == null) playerMovement = GetComponent<PlayerM>();
-            if (playerAttack == null) playerAttack = GetComponent<PrimaryAttackKnife>();
-            if (rb == null) rb = GetComponent<Rigidbody>();
-        }
+        // Sempre garante referências válidas (independe de sequence != null ou da ordem de inicialização)
+        if (playerMovement == null) playerMovement = GetComponent<PlayerM>() ?? GetComponentInParent<PlayerM>();
+        if (playerAttack == null) playerAttack = GetComponent<PrimaryAttackKnife>() ?? GetComponentInChildren<PrimaryAttackKnife>();
+        if (rb == null) rb = GetComponent<Rigidbody>() ?? GetComponentInParent<Rigidbody>();
+
+        Player_WeaponManager wm = GetComponent<Player_WeaponManager>() ?? GetComponentInChildren<Player_WeaponManager>();
+        if (wm != null && wm.playerAnimator != null && wm.playerAnimator.isActiveAndEnabled)
+            playerAnimator = wm.playerAnimator;
+        else if (playerAnimator == null || !playerAnimator.isActiveAndEnabled)
+            playerAnimator = GetComponentInChildren<Animator>(false) ?? GetComponentInParent<Animator>();
 
         // Busca o StunVFX (lazy — garante compatibilidade mesmo sem o componente)
         if (stunVFX == null) stunVFX = GetComponent<StunVFX>();
@@ -1110,30 +1115,56 @@ public class PlayerHealth : MonoBehaviour
     {
         isStunned = true;
 
-        // Desabilita controles
-        if (playerMovement != null) playerMovement.enabled = false;
-        if (playerAttack != null) playerAttack.enabled = false;
-
-        // Para o movimento
-        if (rb != null && !rb.isKinematic)
+        // Zera momentum, som de passos e animação de corrida ANTES de desabilitar o PlayerM
+        if (playerMovement != null)
         {
-            rb.linearVelocity = Vector3.zero;
+            playerMovement.ForceStopForStun();
+            playerMovement.enabled = false;
+        }
+        if (playerAttack != null)
+        {
+            playerAttack.ResetCombo();
+            playerAttack.enabled = false;
         }
 
-        // Animação de stun (opcional - usa o mesmo sistema de idle)
-        if (playerAnimator != null)
+        if (rb != null && !rb.isKinematic)
+        {
+            rb.linearVelocity = new Vector3(0f, Mathf.Min(rb.linearVelocity.y, 0f), 0f);
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        if (playerAnimator != null && playerAnimator.isActiveAndEnabled)
         {
             playerAnimator.SetFloat("Speed", 0f);
+            playerAnimator.speed = 1f;
         }
 
         Debug.Log("Player STUNADO por " + duration + " segundos!");
 
-        yield return new WaitForSeconds(duration);
+        // Mantém velocidade horizontal zerada e animação parada durante TODO o stun (evita deslizar com momentum ou ficar em Running loop!)
+        float elapsed = 0f;
+        while (elapsed < duration && !isDead)
+        {
+            elapsed += Time.deltaTime;
+            if (rb != null && !rb.isKinematic)
+            {
+                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                rb.angularVelocity = Vector3.zero;
+            }
+            if (playerAnimator != null && playerAnimator.isActiveAndEnabled)
+            {
+                playerAnimator.SetFloat("Speed", 0f);
+            }
+            yield return null;
+        }
 
-        // Restaura controles
+        // Restaura controles apenas se ainda estiver vivo
         isStunned = false;
-        if (playerMovement != null) playerMovement.enabled = true;
-        if (playerAttack != null) playerAttack.enabled = true;
+        if (!isDead)
+        {
+            if (playerMovement != null) playerMovement.enabled = true;
+            if (playerAttack != null) playerAttack.enabled = true;
+        }
 
         // Ativa imunidade temporária
         stunImmunityTimer = stunImmunityDuration;
@@ -1358,9 +1389,42 @@ public class PlayerHealth : MonoBehaviour
             if (shield != null && shield.TryHandleMeleeBlockOrParry(enemyAttacker)) return;
         }
 
+        // Pilares, Espinhos estáticos e hazards persistentes no chão (cristais residuais do Stomp, poças ácidas, névoa)
+        // NÃO ativam Esquiva Perfeita — apenas ataques/golpes reais que iam atingir o jogador!
+        BossStompConeHitbox stompCone = attacker != null
+            ? (attacker.GetComponent<BossStompConeHitbox>() != null ? attacker.GetComponent<BossStompConeHitbox>() : attacker.GetComponentInParent<BossStompConeHitbox>())
+            : null;
+        bool isLingeringStompHazard = stompCone != null && !stompCone.IsInInitialBurstWave;
+
+        bool isStaticObstacleHazard = attacker != null && (
+            isLingeringStompHazard ||
+            attacker.GetComponent<CrystalPillar>() != null ||
+            attacker.GetComponentInParent<CrystalPillar>() != null ||
+            attacker.GetComponent<SpikeDamageDealer>() != null ||
+            attacker.GetComponentInParent<SpikeDamageDealer>() != null ||
+            attacker.GetComponent<AcidPuddle>() != null ||
+            attacker.GetComponentInParent<AcidPuddle>() != null ||
+            attacker.GetComponent<ToxicSmokeZone>() != null ||
+            attacker.GetComponentInParent<ToxicSmokeZone>() != null ||
+            attacker.GetComponent<FogZone>() != null ||
+            attacker.GetComponentInParent<FogZone>() != null
+        );
+
+        // Se o atacante for diretamente o Boss (e não um projétil), só qualifica Esquiva Perfeita se ele estiver realmente atacando/conjurando!
+        bool isNonAttackingBossContact = false;
+        if (attacker != null && !isStaticObstacleHazard)
+        {
+            BossController bossAtk = attacker.GetComponent<BossController>();
+            if (bossAtk != null && (bossAtk.IsDead || bossAtk.IsStunned || (!bossAtk.isAttacking && !bossAtk.IsCastingSpell && !bossAtk.IsInRefractionAmbush)))
+            {
+                isNonAttackingBossContact = true;
+            }
+        }
+
         // 0. Checagem de Esquiva Perfeita (Perfect Dash): se estiver na janela inicial do dash, cancela o dano e ativa o contra-ataque
-        DashM dash = GetComponent<DashM>() ?? GetComponentInParent<DashM>();
-        if (dash != null && dash.IsInPerfectDodgeWindow)
+        DashM dash = GetComponent<DashM>();
+        if (dash == null) dash = GetComponentInParent<DashM>();
+        if (dash != null && dash.IsInPerfectDodgeWindow && !isStaticObstacleHazard && !isNonAttackingBossContact)
         {
             dash.TriggerPerfectDodge(attacker);
             return;
@@ -1422,6 +1486,13 @@ public class PlayerHealth : MonoBehaviour
             {
                 damage = Mathf.Max(1, Mathf.RoundToInt(damage * allDmgMult));
             }
+        }
+
+        // Debuff de Miasma Tóxico (Fase 3 do Boss): +25% dano recebido por corrosão
+        float miasmaDmgMult = ToxicMiasmaStatus.GetIncomingDamageMultiplier(gameObject);
+        if (miasmaDmgMult > 1.001f && attacker != null)
+        {
+            damage = Mathf.Max(1, Mathf.RoundToInt(damage * miasmaDmgMult));
         }
 
         // Resistência a Danos de Ácido / Poças / Veneno (Filtro Químico do Robozinho)

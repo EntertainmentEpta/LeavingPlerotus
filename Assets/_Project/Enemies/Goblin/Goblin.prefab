@@ -396,6 +396,12 @@ MonoBehaviour:
   meleeSwingAnimSpeed: 0.85
   meleeRecoveryTime: 0.6
   strafeChangeDuration: 1.2
+  meleeSlashSounds:
+  - {fileID: 8300000, guid: 4d70cdf98ef5b304580e7856d09ab8e0, type: 3}
+  - {fileID: 8300000, guid: 008d307cce6a60c48b6572f43c943c44, type: 3}
+  - {fileID: 8300000, guid: f6204551c453c7846ae123c53685bc9c, type: 3}
+  - {fileID: 8300000, guid: f75792465661afe42acaebbfc98f757e, type: 3}
+  meleeSlashSoundVolume: 0.85
   walkSound: {fileID: 8300000, guid: 7ddcaa7f58c0a65418ecee13d9709d9b, type: 3}
   walkSoundVolume: 0.5
   throwSound: {fileID: 8300000, guid: 0f8a4560ceec1bb4783220c07ce7e3de, type: 3}
