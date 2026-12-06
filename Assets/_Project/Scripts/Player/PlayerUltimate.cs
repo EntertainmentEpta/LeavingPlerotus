@@ -99,6 +99,9 @@ public class PlayerUltimate : MonoBehaviour
         Ultimate_Glaive glaiveUlt = GetComponent<Ultimate_Glaive>() ?? GetComponentInChildren<Ultimate_Glaive>();
         if (glaiveUlt == null) gameObject.AddComponent<Ultimate_Glaive>();
 
+        Ultimate_ExoMorph exoUlt = GetComponent<Ultimate_ExoMorph>() ?? GetComponentInChildren<Ultimate_ExoMorph>();
+        if (exoUlt == null) gameObject.AddComponent<Ultimate_ExoMorph>();
+
         UltimateUI ui = GetComponent<UltimateUI>() ?? GetComponentInChildren<UltimateUI>();
         if (ui == null) gameObject.AddComponent<UltimateUI>();
     }
@@ -448,6 +451,16 @@ public class PlayerUltimate : MonoBehaviour
             }
             else Debug.LogError("[PlayerUltimate] Componente Ultimate_Glaive NAO ENCONTRADO!");
         }
+        else if (activeType == WeaponType.ExoMorph)
+        {
+            Ultimate_ExoMorph exoUlt = GetComponent<Ultimate_ExoMorph>() ?? GetComponentInChildren<Ultimate_ExoMorph>() ?? GetComponentInParent<Ultimate_ExoMorph>();
+            if (exoUlt != null)
+            {
+                Debug.Log("[PlayerUltimate] EXO-MORPH equipado! Chamando Ultimate_ExoMorph...");
+                exoUlt.ExecuteUltimate();
+            }
+            else Debug.LogError("[PlayerUltimate] Componente Ultimate_ExoMorph NAO ENCONTRADO!");
+        }
     }
 
     public bool IsMovementLocked()
@@ -469,6 +482,7 @@ public class PlayerUltimate : MonoBehaviour
 
             if (weaponManager.currentWeapon.GetComponent<GunAttack>() != null) return WeaponType.Gun;
             if (weaponManager.currentWeapon.GetComponent<BoomerangWeapon>() != null) return WeaponType.Boomerang;
+            if (weaponManager.currentWeapon.GetComponent<ExoMorphWeapon>() != null) return WeaponType.ExoMorph;
             if (weaponManager.currentWeapon.GetComponent<Ultimate_Dagger>() != null) return WeaponType.Dagger;
         }
         if (warn) Debug.LogWarning("[PlayerUltimate] Arma nao identificada. Assumindo Axe.");
