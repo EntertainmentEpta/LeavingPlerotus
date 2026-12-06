@@ -44,7 +44,7 @@ public class PauseMenuController : MonoBehaviour
         if (IsGameOverScreenActive()) return;
 
         // === TESTE RÁPIDO DE CÂMERA (F4) ===
-        if (Input.GetKeyDown(KeyCode.F4))
+        if (CheatConsole.CheatsAllowed && Input.GetKeyDown(KeyCode.F4))
         {
             ToggleIsometricMode(!isIsometricActive);
         }

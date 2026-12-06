@@ -7,6 +7,20 @@ public class CheatConsole : MonoBehaviour
 {
     public static CheatConsole Instance { get; private set; }
 
+
+    // Cheats liberados só no editor e na Development Build. Na build final: travados (só o seed funciona).
+    public static bool CheatsAllowed
+    {
+        get
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            return true;
+#else
+            return false;
+#endif
+        }
+    }
+
     [Header("UI do Console")]
     [Tooltip("Arraste o objeto CheatConsole_Input aqui do seu Canvas")]
     public TMP_InputField consoleInput; 
@@ -185,7 +199,7 @@ public class CheatConsole : MonoBehaviour
 
     void Update()
     {
-#if UNITY_EDITOR
+
         bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
@@ -196,8 +210,8 @@ public class CheatConsole : MonoBehaviour
             return;
         }
 
-                // Atalho secreto de Desenvolvedor: F1 (direto ou com Ctrl + Shift) abre/fecha a lista visual secreta (Apenas Editor)
-        if (Input.GetKeyDown(KeyCode.F1) || (ctrl && shift && Input.GetKeyDown(KeyCode.F1)))
+        // Atalho secreto de Desenvolvedor: F1 (direto ou com Ctrl + Shift) abre/fecha a lista visual secreta (Apenas Editor)
+        if (CheatsAllowed && (Input.GetKeyDown(KeyCode.F1) || (ctrl && shift && Input.GetKeyDown(KeyCode.F1))))
         {
             ToggleSecretCheatPanel();
             return;
@@ -243,7 +257,7 @@ public class CheatConsole : MonoBehaviour
                 Debug.LogError("🚨 CHEAT ERROR: O componente 'consoleInput' está NULL! Você não arrastou ele no Inspector.");
             }
         }
-#endif
+
     }
 
     private void UpdateOpenState()
@@ -683,6 +697,14 @@ public class CheatConsole : MonoBehaviour
     }
 
     // ─── PROCESSAMENTO DE COMANDOS DIGITADOS ─────────────────────────────────
+
+    // Comandos que não dão vantagem nenhuma: não carimbam a run como modificada.
+    private static bool IsHarmlessCommand(string command)
+    {
+        string c = command.ToLowerInvariant();
+        return c.StartsWith("seed") || c == "epta" || c == "aim" || c == "mira";
+    }
+
     public void CheckConsoleCommand(string typedText)
     {
         CheckConsoleCommand(typedText, closeConsoleAfter: true);
@@ -706,7 +728,17 @@ public class CheatConsole : MonoBehaviour
         }
 
         string command = textoReal.Replace("/", "").Trim();
+        bool commandRecognized = true; // vira false no "não reconhecido", lá no fim
         Debug.Log($"🔍 CHEAT: O script limpou o texto recebido e tentará bater esta palavra com a senha: '{command}'");
+
+
+        // Build final: só o comando seed funciona. Qualquer outro é recusado.
+        if (!CheatsAllowed && !command.StartsWith("seed", System.StringComparison.OrdinalIgnoreCase))
+        {
+            Debug.LogWarning("💻 Console: na build final, só o comando seed funciona.");
+            if (closeConsoleAfter && isConsoleActive) ToggleConsole();
+            return;
+        }
 
         // ── AJUDA / MANUAL SECRETO ──
         if (string.Equals(command, "help", System.StringComparison.OrdinalIgnoreCase) ||
@@ -1415,6 +1447,14 @@ public class CheatConsole : MonoBehaviour
         else
         {
             Debug.LogWarning($"💻 Console: Comando '{command}' não reconhecido.");
+            commandRecognized = false;
+        }
+
+
+        // ── INTEGRIDADE: cheat reconhecido (que não seja inofensivo) carimba a run como modificada ──
+        if (commandRecognized && !IsHarmlessCommand(command))
+        {
+            RunStatsManager.Instance?.MarkRunModified($"cheat: {command}");
         }
 
         // Depois de tentar o cheat, fecha o console pro jogo voltar ao normal (se solicitado e estiver ativo)

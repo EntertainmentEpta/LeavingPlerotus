@@ -364,8 +364,10 @@ public class FloatingBookDisplay : MonoBehaviour
     void Update()
     {
         // ── 0. Atalho Global F8 para desbloqueio imediato para testes ──
-        if (Input.GetKeyDown(KeyCode.F8))
+        if (CheatConsole.CheatsAllowed && Input.GetKeyDown(KeyCode.F8))
         {
+            RunStatsManager.Instance?.MarkRunModified("atalho F8 (escrituras)");
+            
             Debug.Log("[FloatingBookDisplay] 🔑 Tecla F8 pressionada: Desbloqueando todas as 18 escrituras e o Caderno!");
             LoreManager.Instance.UnlockAllScripturesAndBook();
             ToggleJournal();

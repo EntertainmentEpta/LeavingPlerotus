@@ -138,10 +138,11 @@ public class BestiarioManager : MonoBehaviour
 
     {
 
-        #if UNITY_EDITOR
+#if UNITY_EDITOR
         // Tecla de atalho de desenvolvedor: F1 desbloqueia TUDO do Oráculo Eptinho (Apenas Editor)
         if (Input.GetKeyDown(KeyCode.F1))
         {
+            RunStatsManager.Instance?.MarkRunModified("atalho F1 (desbloquear Eptinho)");
             if (CheatConsole.Instance != null)
             {
                 CheatConsole.Instance.DesbloquearTudoEptinho();
