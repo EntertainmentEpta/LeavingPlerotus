@@ -516,7 +516,7 @@ public class CrystalDragonCommon_AI : MonoBehaviour
                 PlayerHealth ph = col.GetComponent<PlayerHealth>();
                 if (ph != null)
                 {
-                    ph.TakeDamage(danoRabada, gameObject);
+                    ph.TakeMeleeDamage(danoRabada, gameObject);
                     Debug.Log($"[DRAGON] Rabada acertou o Player! Dano={danoRabada}");
                 }
             }
@@ -589,7 +589,7 @@ public class CrystalDragonCommon_AI : MonoBehaviour
                 PlayerHealth ph = col.GetComponent<PlayerHealth>();
                 if (ph != null)
                 {
-                    ph.TakeDamage(spinDamage, gameObject);
+                    ph.TakeMeleeDamage(spinDamage, gameObject);
                     Debug.Log($"[DRAGON] Spin acertou Player! Dano={spinDamage}");
                 }
             }

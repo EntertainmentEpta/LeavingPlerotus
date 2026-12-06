@@ -55,11 +55,15 @@ public class PlayerUltimate : MonoBehaviour
     void OnDisable()
     {
         UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        Ultimate_Glaive glaiveUlt = GetComponent<Ultimate_Glaive>() ?? GetComponentInChildren<Ultimate_Glaive>();
+        if (glaiveUlt != null) glaiveUlt.CancelPendingUltimate(refundCharge: true);
         RestoreNavAgentControl();
     }
 
     private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
+        Ultimate_Glaive glaiveUlt = GetComponent<Ultimate_Glaive>() ?? GetComponentInChildren<Ultimate_Glaive>();
+        if (glaiveUlt != null) glaiveUlt.CancelPendingUltimate(refundCharge: true);
         RebindReferences();
     }
 
@@ -92,6 +96,9 @@ public class PlayerUltimate : MonoBehaviour
         Ultimate_Dagger daggerUlt = GetComponent<Ultimate_Dagger>() ?? GetComponentInChildren<Ultimate_Dagger>();
         if (daggerUlt == null) gameObject.AddComponent<Ultimate_Dagger>();
 
+        Ultimate_Glaive glaiveUlt = GetComponent<Ultimate_Glaive>() ?? GetComponentInChildren<Ultimate_Glaive>();
+        if (glaiveUlt == null) gameObject.AddComponent<Ultimate_Glaive>();
+
         UltimateUI ui = GetComponent<UltimateUI>() ?? GetComponentInChildren<UltimateUI>();
         if (ui == null) gameObject.AddComponent<UltimateUI>();
     }
@@ -114,7 +121,8 @@ public class PlayerUltimate : MonoBehaviour
             }
         }
 
-        if (!CheatConsole.IsOpen && (Input.GetKeyDown(ultimateKey) || Input.GetKeyDown(KeyCode.U)))
+        if (Input.anyKeyDown && !AimSettings.IsGameplayUIOpen() &&
+            (Input.GetKeyDown(EquippedUltimateKey) || (EquippedUltimateKey != KeyCode.R && Input.GetKeyDown(KeyCode.U))))
         {
             Debug.Log($"[PlayerUltimate] Tecla U pressionada! Ready={isUltimateReady}, Active={isUltimateActive}, CD={currentCooldown:F1}s");
 
@@ -135,6 +143,30 @@ public class PlayerUltimate : MonoBehaviour
     public void ActivateUltimate()
     {
         Debug.Log("[PlayerUltimate] ActivateUltimate() iniciado!");
+
+        if (weaponManager == null)
+            weaponManager = GetComponent<Player_WeaponManager>() ?? GetComponentInChildren<Player_WeaponManager>();
+
+        // Fluxo dedicado da Glaive ("Salto Dimensional"):
+        // Evita chamar RestoreNavAgentControl() antes do teleporte, valida NavMesh antes de consumir a carga
+        // e controla seu próprio ciclo (Fluxo A e Fluxo B).
+        if (GetEquippedWeaponType() == WeaponType.Boomerang)
+        {
+            safeStartingPosition = transform.position;
+            if (playerHealth == null)
+                playerHealth = GetComponent<PlayerHealth>() ?? GetComponentInParent<PlayerHealth>();
+
+            Ultimate_Glaive glaiveUlt = GetComponent<Ultimate_Glaive>()
+                ?? GetComponentInChildren<Ultimate_Glaive>()
+                ?? GetComponentInParent<Ultimate_Glaive>();
+
+            if (glaiveUlt == null)
+                glaiveUlt = gameObject.AddComponent<Ultimate_Glaive>();
+
+            glaiveUlt.TryExecuteUltimate(this);
+            return;
+        }
+
         RebindReferences();
 
         // PASSO 1: Grava posicao segura de decolagem
@@ -405,17 +437,29 @@ public class PlayerUltimate : MonoBehaviour
                 Debug.LogError("[PlayerUltimate] Componente Ultimate_Gun NAO ENCONTRADO na arma nem no jogador!");
             }
         }
+        else if (activeType == WeaponType.Boomerang)
+        {
+            Ultimate_Glaive glaiveUlt = GetComponent<Ultimate_Glaive>() ?? GetComponentInChildren<Ultimate_Glaive>() ?? GetComponentInParent<Ultimate_Glaive>();
+            if (glaiveUlt != null)
+            {
+                Debug.Log("[PlayerUltimate] Glaive equipada! Chamando Ultimate_Glaive...");
+                glaiveUlt.TryExecuteUltimate(this);
+            }
+            else Debug.LogError("[PlayerUltimate] Componente Ultimate_Glaive NAO ENCONTRADO!");
+        }
     }
 
     public bool IsMovementLocked()
     {
         if (!isUltimateActive) return false;
         // Pistola (The Culling / Lucian R): Movimentação livre em qualquer direção enquanto atira
-        if (GetEquippedWeaponType() == WeaponType.Gun) return false;
+        if (GetEquippedWeaponType(false) == WeaponType.Gun) return false;
         return true;
     }
 
-    private WeaponType GetEquippedWeaponType()
+    public KeyCode EquippedUltimateKey => GetEquippedWeaponType(false) == WeaponType.Boomerang ? KeyCode.R : ultimateKey;
+
+    private WeaponType GetEquippedWeaponType(bool warn = true)
     {
         if (weaponManager != null && weaponManager.currentWeapon != null)
         {
@@ -426,7 +470,7 @@ public class PlayerUltimate : MonoBehaviour
             if (weaponManager.currentWeapon.GetComponent<BoomerangWeapon>() != null) return WeaponType.Boomerang;
             if (weaponManager.currentWeapon.GetComponent<Ultimate_Dagger>() != null) return WeaponType.Dagger;
         }
-        Debug.LogWarning("[PlayerUltimate] Arma nao identificada. Assumindo Axe.");
+        if (warn) Debug.LogWarning("[PlayerUltimate] Arma nao identificada. Assumindo Axe.");
         return WeaponType.Axe;
     }
 
@@ -472,6 +516,54 @@ public class PlayerUltimate : MonoBehaviour
             attackScript.SetTrailsEmitting(false);
             attackScript.ResetCombo();
         }
+    }
+
+    // ========================================================================
+    // Ciclo da Ultimate da Glaive (Salto Dimensional)
+    // ========================================================================
+
+    /// <summary>
+    /// Marca a Ultimate como ativa durante o Salto Dimensional (Fluxo A/B) sem consumir ainda a carga,
+    /// permitindo cancelar sem custo caso a validação de NavMesh falhe.
+    /// </summary>
+    public void BeginGlaiveUltimatePending()
+    {
+        isUltimateActive = true;
+        if (grantInvulnerability && playerHealth != null)
+            playerHealth.isInvulnerable = true;
+    }
+
+    /// <summary>
+    /// Consome imediatamente a carga da Ultimate no instante em que o teleporte válido é executado.
+    /// </summary>
+    public void ConsumeGlaiveUltimateCharge()
+    {
+        isUltimateReady = false;
+        currentCooldown = ultimateCooldown;
+    }
+
+    /// <summary>
+    /// Encerra a Ultimate da Glaive, liberando controles e invulnerabilidade.
+    /// Se consumeCharge for falso, preserva a carga pronta (ex.: cancelamento por destino inválido no NavMesh).
+    /// </summary>
+    public void FinishGlaiveUltimate(bool consumeCharge)
+    {
+        isUltimateActive = false;
+
+        if (consumeCharge)
+        {
+            isUltimateReady = false;
+            if (currentCooldown <= 0f)
+                currentCooldown = ultimateCooldown;
+        }
+        else
+        {
+            isUltimateReady = true;
+            currentCooldown = 0f;
+        }
+
+        if (grantInvulnerability && playerHealth != null)
+            playerHealth.isInvulnerable = false;
     }
 
     // ========================================================================

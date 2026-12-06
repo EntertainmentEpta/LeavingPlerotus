@@ -1381,6 +1381,13 @@ public class PlayerHealth : MonoBehaviour
     /// <summary>
     /// Aplica dano ao jogador com todos os atributos defensivos.
     /// </summary>
+    public void TakeMeleeDamage(int damage, GameObject attacker)
+    {
+        var shield = BoomerangWeapon.ActiveShieldOn(this);
+        if (shield != null && shield.BlockMeleeImpact(attacker)) return;
+        TakeDamage(damage, attacker);
+    }
+
     public void TakeDamage(int damage, GameObject attacker = null)
     {
         if (attacker != null && attacker.TryGetComponent(out DummyHealth enemyAttacker))
@@ -1420,7 +1427,6 @@ public class PlayerHealth : MonoBehaviour
                 isNonAttackingBossContact = true;
             }
         }
-
         // 0. Checagem de Esquiva Perfeita (Perfect Dash): se estiver na janela inicial do dash, cancela o dano e ativa o contra-ataque
         DashM dash = GetComponent<DashM>();
         if (dash == null) dash = GetComponentInParent<DashM>();

@@ -777,7 +777,7 @@ public class GoblinAI_Transform : MonoBehaviour
                     if (ph != null)
                     {
                         hasHitPlayer = true;
-                        ph.TakeDamage(meleeDamage, gameObject);
+                        ph.TakeMeleeDamage(meleeDamage, gameObject);
 
                         if (meleeImpactVfxPrefab != null)
                         {

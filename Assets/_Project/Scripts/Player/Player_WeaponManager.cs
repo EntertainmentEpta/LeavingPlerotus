@@ -263,6 +263,18 @@ public class Player_WeaponManager : MonoBehaviour
         }
     }
 
+    // A Glaive pode iniciar um ataque diretamente das costas ou durante a animação de saque.
+    internal void ReadyGlaiveForAction()
+    {
+        if (holsterCoroutine != null) StopCoroutine(holsterCoroutine);
+        if (drawCoroutine != null) StopCoroutine(drawCoroutine);
+        holsterCoroutine = null;
+        drawCoroutine = null;
+        isWeaponDrawn = true;
+        if (playerAnimator != null && activeWeaponController != null && playerAnimator.runtimeAnimatorController != activeWeaponController)
+            playerAnimator.runtimeAnimatorController = activeWeaponController;
+    }
+
     public void DrawWeapon()
     {
         if (currentWeapon == null) return;

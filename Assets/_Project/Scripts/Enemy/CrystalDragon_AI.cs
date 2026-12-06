@@ -680,7 +680,7 @@ public class CrystalDragon_AI : MonoBehaviour
                         PlayerHealth playerHealth = hit.GetComponent<PlayerHealth>();
                         if (playerHealth != null)
                         {
-                            playerHealth.TakeDamage(tailDamage, gameObject);
+                            playerHealth.TakeMeleeDamage(tailDamage, gameObject);
                             Debug.Log("[CRYSTAL DRAGON] Tail Sweep acertou o player! Dano: " + tailDamage);
                         }
                         hitDealt = true;

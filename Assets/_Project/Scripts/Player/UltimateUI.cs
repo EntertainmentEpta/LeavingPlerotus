@@ -141,7 +141,7 @@ public class UltimateUI : MonoBehaviour
             }
             else if (isReady)
             {
-                targetText.text = "<color=#FFFFFF><b>ULTIMATE PRONTA</b></color>\n<size=82%><color=#FFE500><b>[ Pressione U ]</b></color></size>";
+                targetText.text = $"<color=#FFFFFF><b>ULTIMATE PRONTA</b></color>\n<size=82%><color=#FFE500><b>[ Pressione {ultimateScript.EquippedUltimateKey} ]</b></color></size>";
             }
             else
             {

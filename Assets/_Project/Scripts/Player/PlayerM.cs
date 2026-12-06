@@ -71,6 +71,9 @@ public class PlayerM : MonoBehaviour
     private float plasmaMoveSpeedMultiplier = 1f;
     private int plasmaLockLastRefreshFrame = -100;
     private Vector3 plasmaAimDirection;
+    private bool isBoomerangAiming;
+    private float boomerangMoveSpeedMultiplier = 1f;
+    private Vector3 boomerangAimDirection;
     private Vector3 lastSafeGroundedPos;
     private bool hasLastSafeGroundedPos;
     private bool hasSeenNavMesh;
@@ -94,7 +97,7 @@ public class PlayerM : MonoBehaviour
     private Vector3 recoilDashDirection = Vector3.zero;
     private float recoilDashSpeed = 26f;
 
-    public bool IsPlasmaActionLocked => isPlasmaActionLocked;
+    public bool IsPlasmaActionLocked => isPlasmaActionLocked || isBoomerangAiming;
     public Vector3 MoveDirection => moveDirection;
 
     [HideInInspector]
@@ -124,6 +127,7 @@ public class PlayerM : MonoBehaviour
         isPlasmaActionLocked = false;
         plasmaMoveSpeedMultiplier = 1f;
         plasmaLockLastRefreshFrame = -100;
+        ClearBoomerangAim();
         UnityEngine.AI.NavMeshAgent navAgent = GetComponent<UnityEngine.AI.NavMeshAgent>() ?? GetComponentInParent<UnityEngine.AI.NavMeshAgent>() ?? GetComponentInChildren<UnityEngine.AI.NavMeshAgent>();
         if (navAgent != null)
         {
@@ -386,6 +390,19 @@ public class PlayerM : MonoBehaviour
         }
     }
 
+    public void SetBoomerangAim(Vector3 direction, float speedMultiplier)
+    {
+        isBoomerangAiming = true;
+        boomerangAimDirection = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
+        boomerangMoveSpeedMultiplier = Mathf.Clamp01(speedMultiplier);
+    }
+
+    public void ClearBoomerangAim()
+    {
+        isBoomerangAiming = false;
+        boomerangMoveSpeedMultiplier = 1f;
+    }
+
     private void MyInput()
     {
         // Permite movimentação fluida durante o disparo da pistola (strafing)
@@ -410,6 +427,10 @@ public class PlayerM : MonoBehaviour
             isPlasmaActionLocked = false;
             plasmaMoveSpeedMultiplier = 1f;
         }
+        if (isBoomerangAiming && !hasWeaponInHand)
+        {
+            ClearBoomerangAim();
+        }
 
         float attrMult = (playerAttributes != null) ? playerAttributes.speedMultiplier : 1f;
         float boostMult = (temporarySpeedBoostDuration > 0f) ? temporarySpeedBoostMultiplier : 1.0f;
@@ -428,7 +449,7 @@ public class PlayerM : MonoBehaviour
         }
         else
         {
-            // Ao atirar com arma à distância ou carregar Glaive, aplica o multiplicador de velocidade da ação (0.85 Pistola, 0.10 Glaive)
+            // Ao atirar com arma à distância, aplica o multiplicador de velocidade da ação (a Glaive aplica boomerangMoveSpeedMultiplier em MovePlayer)
             targetSpeed = sprintSpeed * totalSpeedMult * firingPenalty;
             currentRotationSpeed = rotationSpeed;
         }
@@ -476,7 +497,7 @@ public class PlayerM : MonoBehaviour
         bool isAttacking = HasDrawnWeaponInHand() && attackScript != null && attackScript.isAttacking && attackScript.HasDrawnMeleeWeapon();
 
         Vector3 currentVelocity = rb.linearVelocity;
-        Vector3 targetVelocity = moveDirection * targetSpeed;
+        Vector3 targetVelocity = moveDirection * (targetSpeed * boomerangMoveSpeedMultiplier);
 
         // Processa amortecimento suave do recuo físico
         if (recoilVelocity.sqrMagnitude > 0.001f)
@@ -501,7 +522,9 @@ public class PlayerM : MonoBehaviour
         else
         {
             // Movimento suave normal (com resposta rápida se houver recuo ativo ou desaceleração forte)
-            float blendRate = ((isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.15f) || recoilVelocity.sqrMagnitude > 0.05f)
+            float blendRate = ((isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.15f)
+                || (isBoomerangAiming && boomerangMoveSpeedMultiplier <= 0.15f)
+                || recoilVelocity.sqrMagnitude > 0.05f)
                 ? Mathf.Max(acceleration, 50f)
                 : acceleration;
             Vector3 newVelocity = new Vector3(targetVelocity.x, currentVelocity.y, targetVelocity.z);
@@ -537,9 +560,10 @@ public class PlayerM : MonoBehaviour
                 return;
             }
 
-            if (isPlasmaActionLocked && plasmaAimDirection.sqrMagnitude > 0.0001f)
+            Vector3 aimDirection = isBoomerangAiming ? boomerangAimDirection : plasmaAimDirection;
+            if ((isBoomerangAiming || isPlasmaActionLocked) && aimDirection.sqrMagnitude > 0.0001f)
             {
-                Quaternion aimRotation = Quaternion.LookRotation(plasmaAimDirection, Vector3.up);
+                Quaternion aimRotation = Quaternion.LookRotation(aimDirection, Vector3.up);
                 float aimBlend = 1f - Mathf.Exp(-Mathf.Max(rotationSpeed, 18f) * Time.deltaTime);
                 nextRot = Quaternion.Slerp(transform.rotation, aimRotation, aimBlend);
                 transform.rotation = nextRot;
@@ -579,6 +603,7 @@ public class PlayerM : MonoBehaviour
         targetSpeed = 0f;
         isRecoilDashing = false;
         recoilVelocity = Vector3.zero;
+        ClearBoomerangAim();
 
         if (rb != null && !rb.isKinematic)
         {
@@ -638,7 +663,7 @@ public class PlayerM : MonoBehaviour
             else
             {
                 // Lógica de pernas correndo/paradas baseada no input e na velocidade real (evita patinação!)
-                bool isImmobilizedByCharge = isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.10f;
+                bool isImmobilizedByCharge = IsImmobilizedByWeapon();
                 float planarSpeed = rb != null ? new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude : 0f;
                 bool hasInput = moveDirection.sqrMagnitude > 0.01f;
                 bool shouldRunAnim = !isImmobilizedByCharge && hasInput && (planarSpeed > 0.45f || targetSpeed > 1.2f);
@@ -671,7 +696,7 @@ public class PlayerM : MonoBehaviour
     {
         if (footstepSource == null || runningFootstepClip == null) return;
 
-        bool isImmobilizedByCharge = isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.01f;
+        bool isImmobilizedByCharge = IsImmobilizedByWeapon();
         bool isMoving = !isImmobilizedByCharge && moveDirection.sqrMagnitude > 0.01f;
         bool isDashing = dashScript != null && dashScript.isDashing;
         bool isAttacking = attackScript != null && attackScript.hasWeapon && attackScript.isAttacking && attackScript.isHitboxActive;
@@ -701,6 +726,12 @@ public class PlayerM : MonoBehaviour
             footstepSource.Stop();
             isFootstepPlaying = false;
         }
+    }
+
+    private bool IsImmobilizedByWeapon()
+    {
+        return (isPlasmaActionLocked && plasmaMoveSpeedMultiplier <= 0.01f)
+            || (isBoomerangAiming && boomerangMoveSpeedMultiplier <= 0.01f);
     }
 
     /// <summary>
@@ -1000,14 +1031,23 @@ public class PlayerM : MonoBehaviour
         }
     }
 
-    private bool TryGetWalkableFloorBelow(Vector3 pos, float maxDistance, int mask, out RaycastHit bestHit)
+    private readonly RaycastHit[] floorHits = new RaycastHit[12];
+
+    internal bool TryGetWalkableFloorBelow(Vector3 pos, float maxDistance, int mask, out RaycastHit bestHit)
     {
         bestHit = default;
-        RaycastHit[] hits = Physics.RaycastAll(pos + Vector3.up * 0.5f, Vector3.down, maxDistance + 0.5f, mask, QueryTriggerInteraction.Ignore);
+        Vector3 origin = pos + Vector3.up * 0.5f;
+        RaycastHit[] hits = floorHits;
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, hits, maxDistance + 0.5f, mask, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+        {
+            hits = Physics.RaycastAll(origin, Vector3.down, maxDistance + 0.5f, mask, QueryTriggerInteraction.Ignore);
+            count = hits.Length;
+        }
         float closestDist = float.MaxValue;
         bool found = false;
 
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 0; i < count; i++)
         {
             Collider col = hits[i].collider;
             if (col == null || col.isTrigger) continue;

@@ -941,7 +941,7 @@ public class ShardSwarm_AI : MonoBehaviour
                 {
                     spikeHasHitPlayer[i] = true;
                     var shield = BoomerangWeapon.ActiveShieldOn(c.GetComponentInParent<PlayerHealth>());
-                    if (shield != null)
+                    if (shield != null && shield.CoversDirection(next - spikeLaunchDirections[i] * 0.45f))
                     {
                         if (!shield.IsInParryWindow)
                         {
