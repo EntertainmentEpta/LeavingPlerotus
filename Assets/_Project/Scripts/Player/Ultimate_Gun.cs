@@ -51,7 +51,10 @@ public class Ultimate_Gun : MonoBehaviour
     [Tooltip("Cor do brilho incandescente dos tiros e do rastro de energia.")]
     public Color glowColor = new Color(0.15f, 0.95f, 1.0f, 1.0f); // Ciano Elétrico
 
-    [Tooltip("Intensidade da luz pontual dinâmica anexada a cada tiro.")]
+    [Tooltip("Ativa luz pontual dinâmica por projétil (desligado por padrão para evitar queda de FPS em URP com 40+ tiros).")]
+    public bool enableProjectileLights = false;
+
+    [Tooltip("Intensidade da luz pontual dinâmica anexada a cada tiro (quando habilitada).")]
     public float projectileLightIntensity = 2.8f;
 
     [Tooltip("Raio de alcance da luz dinâmica do projétil.")]
@@ -89,6 +92,11 @@ public class Ultimate_Gun : MonoBehaviour
     private Vector3 lockedAimDirection = Vector3.forward;
 
     private static Material cachedTrailMaterial;
+    private static Material cachedProjectileGlowMaterial;
+    private static Color cachedGlowColor = new Color(-1f, -1f, -1f, -1f);
+    private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
+    private static readonly int PropColor = Shader.PropertyToID("_Color");
+    private static readonly int PropEmissionColor = Shader.PropertyToID("_EmissionColor");
 
     private void Awake()
     {
@@ -112,6 +120,10 @@ public class Ultimate_Gun : MonoBehaviour
             }
             shotAudioSource.playOnAwake = false;
             shotAudioSource.spatialBlend = 0f; // Som 2D limpo e nítido
+            if (GlobalAudioManager.Instance != null && GlobalAudioManager.Instance.sfxGroup != null)
+            {
+                shotAudioSource.outputAudioMixerGroup = GlobalAudioManager.Instance.sfxGroup;
+            }
         }
     }
 
@@ -243,37 +255,77 @@ public class Ultimate_Gun : MonoBehaviour
             gunAttack.muzzleFlashVFX.Play(true);
         }
 
-        // Feedback Sonoro Dinâmico (com tom/pitch aleatório a cada tiro para máximo dinamismo)
+        // Feedback Sonoro Dinâmico (com tom/pitch aleatório e respeitando o volume de SFX das configurações)
         if (shotSoundClip != null && shotAudioSource != null)
         {
-            shotAudioSource.pitch = Random.Range(minPitch, maxPitch);
-            shotAudioSource.PlayOneShot(shotSoundClip, shotVolume);
+            float effectiveVol = Mathf.Clamp01(shotVolume * GlobalAudioManager.SFXVolumeMultiplier);
+            if (effectiveVol > 0.001f)
+            {
+                shotAudioSource.pitch = Random.Range(minPitch, maxPitch);
+                shotAudioSource.PlayOneShot(shotSoundClip, effectiveVol);
+            }
         }
     }
 
+    private Material GetOrCreateProjectileGlowMaterial()
+    {
+        if (cachedProjectileGlowMaterial == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Sprites/Default");
+            if (shader != null)
+            {
+                cachedProjectileGlowMaterial = new Material(shader);
+                cachedProjectileGlowMaterial.name = "UltimateGun_SharedGlowMat";
+            }
+        }
+
+        if (cachedProjectileGlowMaterial != null && cachedGlowColor != glowColor)
+        {
+            cachedGlowColor = glowColor;
+            Color hdrGlow = glowColor * 2.4f;
+            hdrGlow.a = 1f;
+            if (cachedProjectileGlowMaterial.HasProperty(PropBaseColor))
+                cachedProjectileGlowMaterial.SetColor(PropBaseColor, hdrGlow);
+            if (cachedProjectileGlowMaterial.HasProperty(PropColor))
+                cachedProjectileGlowMaterial.SetColor(PropColor, hdrGlow);
+            if (cachedProjectileGlowMaterial.HasProperty(PropEmissionColor))
+            {
+                cachedProjectileGlowMaterial.EnableKeyword("_EMISSION");
+                cachedProjectileGlowMaterial.SetColor(PropEmissionColor, glowColor * 3.0f);
+            }
+        }
+
+        return cachedProjectileGlowMaterial;
+    }
+
     /// <summary>
-    /// Adiciona luz dinâmica, TrailRenderer incandescente e cores HDR emissivas aos disparos da Ultimate.
+    /// Adiciona TrailRenderer incandescente e material compartilhado HDR emissivo (zero vazamento de Material/Lights por tiro).
     /// </summary>
     private void ApplyGlowAndTrailEffect(GameObject projectileObj)
     {
         if (projectileObj == null) return;
 
-        // 1. Luz dinâmica pontual anexada ao projétil
-        Light projLight = projectileObj.GetComponentInChildren<Light>();
-        if (projLight == null)
+        // 1. Luz dinâmica pontual apenas se explicitamente habilitada no Inspector
+        if (enableProjectileLights)
         {
-            GameObject lightObj = new GameObject("Ultimate_ProjectileLight");
-            lightObj.transform.SetParent(projectileObj.transform, false);
-            projLight = lightObj.AddComponent<Light>();
+            Light projLight = projectileObj.GetComponentInChildren<Light>();
+            if (projLight == null)
+            {
+                GameObject lightObj = new GameObject("Ultimate_ProjectileLight");
+                lightObj.transform.SetParent(projectileObj.transform, false);
+                projLight = lightObj.AddComponent<Light>();
+            }
+
+            projLight.type = LightType.Point;
+            projLight.color = glowColor;
+            projLight.range = projectileLightRange;
+            projLight.intensity = projectileLightIntensity;
+            projLight.shadows = LightShadows.None;
         }
 
-        projLight.type = LightType.Point;
-        projLight.color = glowColor;
-        projLight.range = projectileLightRange;
-        projLight.intensity = projectileLightIntensity;
-        projLight.shadows = LightShadows.None;
-
-        // 2. Rastro luminoso de energia cortando o ar (TrailRenderer)
+        // 2. Rastro luminoso de energia cortando o ar (TrailRenderer usando sharedMaterial sem clonar!)
         TrailRenderer trail = projectileObj.GetComponentInChildren<TrailRenderer>();
         if (trail == null)
         {
@@ -283,12 +335,16 @@ public class Ultimate_Gun : MonoBehaviour
         if (cachedTrailMaterial == null)
         {
             Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
-            if (shader != null) cachedTrailMaterial = new Material(shader);
+            if (shader != null)
+            {
+                cachedTrailMaterial = new Material(shader);
+                cachedTrailMaterial.name = "UltimateGun_SharedTrailMat";
+            }
         }
 
         if (cachedTrailMaterial != null)
         {
-            trail.material = cachedTrailMaterial;
+            trail.sharedMaterial = cachedTrailMaterial;
         }
 
         trail.time = 0.12f;
@@ -297,16 +353,16 @@ public class Ultimate_Gun : MonoBehaviour
         trail.startColor = glowColor;
         trail.endColor = new Color(glowColor.r, glowColor.g, glowColor.b, 0f);
 
-        // 3. Materiais emissivos no modelo visual do tiro
-        Renderer[] renderers = projectileObj.GetComponentsInChildren<Renderer>();
-        foreach (var r in renderers)
+        // 3. Material emissivo compartilhado no modelo visual do tiro (elimina vazamento de r.material por projétil)
+        Material sharedGlow = GetOrCreateProjectileGlowMaterial();
+        if (sharedGlow != null)
         {
-            if (r is TrailRenderer || r is ParticleSystemRenderer) continue;
-            if (r.material != null)
+            Renderer[] renderers = projectileObj.GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
             {
-                r.material.color = glowColor;
-                r.material.EnableKeyword("_EMISSION");
-                r.material.SetColor("_EmissionColor", glowColor * 3.0f);
+                Renderer r = renderers[i];
+                if (r == null || r is TrailRenderer || r is ParticleSystemRenderer) continue;
+                r.sharedMaterial = sharedGlow;
             }
         }
     }

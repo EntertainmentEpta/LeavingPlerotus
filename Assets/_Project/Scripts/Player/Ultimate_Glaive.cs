@@ -70,6 +70,7 @@ public class Ultimate_Glaive : MonoBehaviour
     private PlayerUltimate ultimateHub;
     private Player_WeaponManager weaponManager;
     private PlayerM playerMovement;
+    private PlayerAttributesOffensive offensiveAttributes;
     private NavMeshAgent navAgent;
     private Rigidbody playerRb;
     private AudioSource audioSource;
@@ -113,8 +114,9 @@ public class Ultimate_Glaive : MonoBehaviour
     {
         ultimateHub    = GetComponent<PlayerUltimate>()       ?? GetComponentInParent<PlayerUltimate>()       ?? GetComponentInChildren<PlayerUltimate>();
         weaponManager  = GetComponent<Player_WeaponManager>() ?? GetComponentInParent<Player_WeaponManager>() ?? GetComponentInChildren<Player_WeaponManager>();
-        playerMovement = GetComponent<PlayerM>()              ?? GetComponentInParent<PlayerM>()              ?? GetComponentInChildren<PlayerM>();
-        navAgent       = GetComponent<NavMeshAgent>()         ?? GetComponentInParent<NavMeshAgent>()         ?? GetComponentInChildren<NavMeshAgent>();
+        playerMovement      = GetComponent<PlayerM>()                   ?? GetComponentInParent<PlayerM>()                   ?? GetComponentInChildren<PlayerM>();
+        offensiveAttributes = GetComponent<PlayerAttributesOffensive>() ?? GetComponentInParent<PlayerAttributesOffensive>() ?? GetComponentInChildren<PlayerAttributesOffensive>() ?? PlayerAttributesOffensive.Instance;
+        navAgent            = GetComponent<NavMeshAgent>()              ?? GetComponentInParent<NavMeshAgent>()              ?? GetComponentInChildren<NavMeshAgent>();
         playerRb       = GetComponent<Rigidbody>()            ?? GetComponentInParent<Rigidbody>()            ?? GetComponentInChildren<Rigidbody>();
     }
 
@@ -527,16 +529,30 @@ public class Ultimate_Glaive : MonoBehaviour
         if (col.gameObject == gameObject || col.transform.IsChildOf(transform.root) || col.CompareTag("Player"))
             return;
 
-        // Inimigos padrão e Bosses (DummyHealth delega ApplyStun automaticamente para BossController)
+        // Calcula dano escalado pelos atributos ofensivos do jogador (baseDamageMultiplier + crítico)
+        if (offensiveAttributes == null) offensiveAttributes = PlayerAttributesOffensive.Instance;
+        float dmgMult = offensiveAttributes != null ? Mathf.Max(0.1f, offensiveAttributes.baseDamageMultiplier) : 1.0f;
+        float critChance = offensiveAttributes != null ? offensiveAttributes.critChance : 5f;
+        float critMult = offensiveAttributes != null ? Mathf.Max(1.5f, offensiveAttributes.critMultiplier) : 1.5f;
+        bool isCrit = UnityEngine.Random.Range(0f, 100f) < critChance;
+        int finalDamage = Mathf.Max(1, Mathf.RoundToInt(pathDamage * dmgMult * (isCrit ? critMult : 1f)));
+
+        // Inimigos padrão e Bosses
         DummyHealth dummy = col.GetComponent<DummyHealth>() ?? col.GetComponentInParent<DummyHealth>();
         if (dummy != null)
         {
             int id = dummy.GetInstanceID();
             if (!hitEnemyIds.Add(id)) return;
 
-            dummy.TakeDamage(pathDamage, isCritical: false, isPoison: false, isProjectile: false);
+            bool isBossOrCasulo = dummy.GetComponent<BossController>() != null ||
+                                  dummy.GetComponentInParent<BossController>() != null ||
+                                  dummy.GetComponent<CristalCasulo>() != null ||
+                                  dummy.GetComponentInParent<CristalCasulo>() != null;
 
-            if (stunDuration > 0f && dummy != null && dummy.gameObject != null && dummy.CurrentHealth > 0)
+            dummy.TakeDamage(finalDamage, isCritical: isCrit, isPoison: false, isProjectile: false);
+
+            // Não stuna Boss/Casulo diretamente (respeita a barra de Poise do Boss!)
+            if (!isBossOrCasulo && stunDuration > 0f && dummy != null && dummy.gameObject != null && dummy.CurrentHealth > 0)
             {
                 dummy.ApplyStun(stunDuration);
                 ShowEnemyStunIcon(dummy.gameObject, stunDuration);
@@ -551,7 +567,7 @@ public class Ultimate_Glaive : MonoBehaviour
             int id = swarm.GetInstanceID();
             if (!hitEnemyIds.Add(id)) return;
 
-            swarm.TakeDamage(pathDamage, isCritical: false, isPoison: false);
+            swarm.TakeDamage(finalDamage, isCritical: isCrit, isPoison: false);
 
             if (stunDuration > 0f && swarm != null && swarm.gameObject != null && swarm.CurrentHealth > 0)
             {
@@ -585,7 +601,13 @@ public class Ultimate_Glaive : MonoBehaviour
 
     private void PlayTeleportSfx()
     {
-        if (teleportAudioClip == null) return;
+        AudioClip clipToPlay = teleportAudioClip;
+        if (clipToPlay == null)
+        {
+            BoomerangWeapon bw = anchoredWeapon != null ? anchoredWeapon : GetEquippedBoomerang();
+            if (bw != null) clipToPlay = bw.sfxJogando != null ? bw.sfxJogando : bw.sfxRefletirInicio;
+        }
+        if (clipToPlay == null) return;
 
         if (audioSource == null)
         {
@@ -602,6 +624,7 @@ public class Ultimate_Glaive : MonoBehaviour
         float effectiveVolume = Mathf.Clamp01(teleportAudioVolume * GlobalAudioManager.SFXVolumeMultiplier);
         if (effectiveVolume <= 0.001f) return;
 
-        audioSource.PlayOneShot(teleportAudioClip, effectiveVolume);
+        audioSource.pitch = teleportAudioClip == null ? 1.25f : 1.0f;
+        audioSource.PlayOneShot(clipToPlay, effectiveVolume);
     }
 }

@@ -2108,11 +2108,13 @@ public class BossController : MonoBehaviour
         // Atalhos rápidos de playtest no Editor: F6 pula direto para Fase 2 | F7 pula direto para Fase 3 (funciona até no Sandbox!)
         if (Input.GetKeyDown(KeyCode.F6))
         {
+            RunStatsManager.Instance?.MarkRunModified("atalho F6 (pular Boss p/ Fase 2)");
             DebugSkipToPhase(2);
             return;
         }
         if (Input.GetKeyDown(KeyCode.F7))
         {
+            RunStatsManager.Instance?.MarkRunModified("atalho F7 (pular Boss p/ Fase 3)");
             DebugSkipToPhase(3);
             return;
         }

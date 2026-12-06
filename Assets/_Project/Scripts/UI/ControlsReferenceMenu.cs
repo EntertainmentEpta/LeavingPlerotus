@@ -157,7 +157,7 @@ public class ControlsReferenceMenu : MonoBehaviour
         y = AddKeybind(parent, "LMB (Pistola)", "Disparar Arma / Pistola", y);
         y = AddKeybind(parent, "RMB (Pistola)", "Disparo de Recuo Defensivo (Skill -2 Mun)", y, C_GOLD);
         y = AddKeybind(parent, "R", "Recarregar Bateria da Arma", y);
-        y = AddKeybind(parent, "R / U", "Ultimate (Glaive / outras armas)", y, C_GOLD);
+        y = AddKeybind(parent, "U", "Ultimate da Arma (Glaive também aceita R)", y, C_GOLD);
         y = AddKeybind(parent, "Mira", AimSettings.IsMouseAim ? "Modo: Mouse (Cursor visível)" : "Modo: Direção (WASD)", y, C_CYAN);
 
         y -= 6f;

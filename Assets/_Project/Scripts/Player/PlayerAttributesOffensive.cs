@@ -84,8 +84,9 @@ public class PlayerAttributesOffensive : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(toggleBossPlaytestKey))
+        if (CheatConsole.CheatsAllowed && Input.GetKeyDown(toggleBossPlaytestKey))
         {
+            RunStatsManager.Instance?.MarkRunModified("atalho F9 (build playtest Boss)");
             if (bossPlaytestApplied)
             {
                 RemoverBuildSimuladaBoss();

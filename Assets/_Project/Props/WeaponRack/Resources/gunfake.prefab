@@ -20270,7 +20270,7 @@ MonoBehaviour:
   secondaryDamageMultiplier: 1
   secondaryEnemyKnockbackMultiplier: 8.5
   secondaryEnemyStunDuration: 0.45
-  secondaryEnemySlowPercent: 0.6
+  secondaryEnemySlowPercent: 0.3
   secondaryEnemySlowDuration: 2
   playerRecoilMiniDashSpeed: 26
   playerRecoilMiniDashDuration: 0.22
@@ -20347,7 +20347,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 632c6bf9ec0d6414d8d04cfaa3693725, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Dagger_Pickup
-  actionText: Pegar Adaga de Plasma
+  actionText: Pegar Pistola de Plasma
   fadeSpeed: 6
   promptOffset: {x: 0, y: 0.65, z: 0}
   promptFontSize: 42
