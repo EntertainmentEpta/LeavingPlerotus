@@ -1085,7 +1085,7 @@ MonoBehaviour:
   stowedBackRotation: {x: 0, y: 0, z: 0}
   isStowedOnBack: 1
   disableEditorLiveHandSnap: 1
-  weaponAnimatorOverride: {fileID: 0}
+  weaponAnimatorOverride: {fileID: 9100000, guid: c8e4a71f3b294d059a62e184f5c309b2, type: 2}
 --- !u!114 &6541121209473354606
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1098,8 +1098,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0fd884121ddde8849a8d03358d52623d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ExoMorphWeapon
-  backMountPosition: {x: 0, y: 0.08, z: -0.22}
-  backMountRotation: {x: 0, y: 0, z: 0}
+  backMountPosition: {x: 0, y: 0, z: -0.26}
+  backMountRotation: {x: 3.5, y: 0, z: 0}
   equippedWorldScale: {x: 1, y: 1, z: 1}
   backpackCore: {fileID: 4008268984788493126}
   upperRightPivot: {fileID: 6355976456584372803}
@@ -1107,30 +1107,33 @@ MonoBehaviour:
   lowerRightPivot: {fileID: 5908640531800192745}
   lowerLeftPivot: {fileID: 6123204643618764920}
   primaryAttackKey: 0
-  comboDamages: 140000001e00000028000000
+  comboDamages: 160000001a0000002a000000
   comboResetTime: 1.15
   inputBufferWindow: 0.22
-  lightThrustRange: 2.8
-  finisherThrustRange: 3.2
-  pierceWidth: 0.75
+  lightThrustRange: 2.6
+  finisherThrustRange: 3
+  pierceWidth: 0.62
   pierceHeight: 1.4
   thrustExtensionDistance: 1.15
-  lightStepDuration: 0.19
-  finisherStepDuration: 0.28
-  lightKnockback: 2.5
-  finisherKnockback: 5.5
-  hydraulicDamage: 95
-  hydraulicRange: 4.2
-  hydraulicWidth: 0.9
-  hydraulicChargeDuration: 0.24
-  hydraulicThrustDuration: 0.22
-  hydraulicRecoveryDuration: 0.2
-  hydraulicCooldown: 3.5
-  hydraulicKnockback: 11
+  lightStepDuration: 0.28
+  finisherStepDuration: 0.42
+  lightKnockback: 2.2
+  finisherKnockback: 5
+  hydraulicDamage: 52
+  hydraulicRange: 3.8
+  hydraulicWidth: 0.75
+  hydraulicChargeDuration: 0.26
+  hydraulicThrustDuration: 0.24
+  hydraulicRecoveryDuration: 0.22
+  hydraulicCooldown: 4.5
+  hydraulicKnockback: 9.5
   hydraulicExtensionDistance: 1.65
   normalTipColor: {r: 0.8, g: 0.82, b: 1, a: 1}
   chargeTipColor: {r: 1, g: 0.55, b: 0.1, a: 1}
   hitImpactPrefab: {fileID: 0}
+  ultChargeSfx: {fileID: 8300000, guid: b9957e08c0a7fc2459e3d76fcd8be036, type: 3}
+  ultBeamSfx: {fileID: 8300000, guid: ec07d54076feaf34b850ab0fe4b0d953, type: 3}
+  ultImpactSfx: {fileID: 8300000, guid: 64d109e81035d064fa02de6c260ecdbc, type: 3}
 --- !u!114 &2422641000452281459
 MonoBehaviour:
   m_ObjectHideFlags: 0

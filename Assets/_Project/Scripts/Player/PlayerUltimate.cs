@@ -205,7 +205,13 @@ public class PlayerUltimate : MonoBehaviour
         isUltimateReady  = false;
         currentCooldown  = ultimateCooldown;
 
-        if (grantInvulnerability && playerHealth != null)
+        WeaponType activeType = GetEquippedWeaponType();
+        bool isGun = (activeType == WeaponType.Gun);
+        bool isExoMorph = (activeType == WeaponType.ExoMorph);
+        bool skipAnimatorUltTrigger = isGun || isExoMorph;
+
+        // EXO-MORPH: durante o Canhão de Convergência o player fica parado e FRÁGIL (sem invulnerabilidade)
+        if (grantInvulnerability && !isExoMorph && playerHealth != null)
             playerHealth.isInvulnerable = true;
 
         if (weaponManager != null && weaponManager.playerAnimator != null && weaponManager.playerAnimator.isActiveAndEnabled)
@@ -213,10 +219,7 @@ public class PlayerUltimate : MonoBehaviour
         else if (animator == null || !animator.isActiveAndEnabled)
             animator = GetComponentInChildren<Animator>();
 
-        WeaponType activeType = GetEquippedWeaponType();
-        bool isGun = (activeType == WeaponType.Gun);
-
-        if (!isGun && animator != null)
+        if (!skipAnimatorUltTrigger && animator != null)
         {
             Debug.Log($"[PlayerUltimate] Animator: '{animator.gameObject.name}'. Buscando parametros...");
             bool triggerFound = false;
@@ -240,21 +243,31 @@ public class PlayerUltimate : MonoBehaviour
                 animator.SetTrigger("Ult");
             }
         }
-        else if (!isGun)
+        else if (!skipAnimatorUltTrigger)
         {
             Debug.LogError("[PlayerUltimate] ERRO CRITICO: Nenhum Animator encontrado no Player!");
         }
 
-        if (attackScript != null)
+        if (attackScript != null && !skipAnimatorUltTrigger)
             attackScript.SetTrailsEmitting(true);
+
+        if (isExoMorph && playerRb != null)
+        {
+            playerRb.linearVelocity = Vector3.zero;
+        }
 
         StopAllCoroutines();
         ExecuteWeaponSpecificUltimate();
 
-        if (!isGun)
+        if (!isGun && !isExoMorph)
         {
             StartCoroutine(AutomaticUnlockCoroutine());
-            StartCoroutine(WatchdogSafetyCoroutine());
+            StartCoroutine(WatchdogSafetyCoroutine(3.2f));
+        }
+        else if (isExoMorph)
+        {
+            // Ultimate_ExoMorph dura ~6.35s (2s carga + 4s feixe + recuperação); watchdog com folga segura
+            StartCoroutine(WatchdogSafetyCoroutine(9.0f));
         }
     }
 
@@ -386,12 +399,12 @@ public class PlayerUltimate : MonoBehaviour
     /// <summary>
     /// Watchdog: libera os controles mesmo se a animacao sofrer lag ou o evento nao disparar.
     /// </summary>
-    private IEnumerator WatchdogSafetyCoroutine()
+    private IEnumerator WatchdogSafetyCoroutine(float timeoutSeconds = 3.2f)
     {
-        yield return new WaitForSeconds(3.2f);
+        yield return new WaitForSeconds(timeoutSeconds);
         if (isUltimateActive)
         {
-            Debug.LogWarning("[PlayerUltimate] WATCHDOG: 3.2s atingidos! Forcando finalizacao.");
+            Debug.LogWarning($"[PlayerUltimate] WATCHDOG: {timeoutSeconds:F1}s atingidos! Forcando finalizacao.");
             EndUltimateSequence();
         }
     }
@@ -589,4 +602,17 @@ public class PlayerUltimate : MonoBehaviour
     public bool  IsUltimateActive()     => isUltimateActive;
     public float GetCooldownRemaining() => currentCooldown;
     public float GetCooldownProgress()  => isUltimateReady ? 1f : (1f - (currentCooldown / ultimateCooldown));
+
+    /// <summary>
+    /// Reduz o cooldown restante da Ultimate em segundos (usado por mecânicas de recompensa como o Expurgo Térmico).
+    /// </summary>
+    public void ReduceCooldown(float seconds)
+    {
+        if (seconds <= 0f || isUltimateReady) return;
+        currentCooldown = Mathf.Max(0f, currentCooldown - seconds);
+        if (currentCooldown <= 0f)
+        {
+            isUltimateReady = true;
+        }
+    }
 }

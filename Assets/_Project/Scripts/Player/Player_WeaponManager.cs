@@ -80,6 +80,12 @@ public class Player_WeaponManager : MonoBehaviour
                     {
                         activeWeaponController = offset.weaponAnimatorOverride;
                     }
+                    else if (offset.weaponType == WeaponType.ExoMorph)
+                    {
+                        activeWeaponController = Resources.Load<RuntimeAnimatorController>("ExoMorphAnimation")
+                            ?? Resources.Load<RuntimeAnimatorController>("Animations/Weapons/ExoMorphAnimation")
+                            ?? Resources.Load<RuntimeAnimatorController>("DaggerAnimation");
+                    }
                     break;
                 }
             }
@@ -98,7 +104,7 @@ public class Player_WeaponManager : MonoBehaviour
                 if (attackScript != null)
                 {
                     WeaponOffset offset = currentWeapon.GetComponent<WeaponOffset>();
-                    bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang);
+                    bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang && offset.weaponType != WeaponType.ExoMorph);
                     attackScript.hasWeapon = isWeaponDrawn && isMelee;
                     if (!attackScript.hasWeapon)
                     {
@@ -201,11 +207,18 @@ public class Player_WeaponManager : MonoBehaviour
         if (currentWeapon != null)
         {
             BoomerangWeapon boomerang = currentWeapon.GetComponent<BoomerangWeapon>();
+            ExoMorphWeapon exoMorph = currentWeapon.GetComponent<ExoMorphWeapon>();
             if (boomerang != null)
             {
                 currentWeapon.SetActive(true);
                 boomerang.SetState(BoomerangState.Stowed);
                 Debug.Log("[Player_WeaponManager] Bumerangue preso nas costas imediatamente (Stowed).");
+            }
+            else if (exoMorph != null)
+            {
+                currentWeapon.SetActive(true);
+                exoMorph.SetRetracted(true, immediate: true);
+                Debug.Log("[Player_WeaponManager] EXO-MORPH retraído nas costas imediatamente.");
             }
             else
             {
@@ -233,6 +246,22 @@ public class Player_WeaponManager : MonoBehaviour
         ClearCombatLocksForHolsterOrUnequip();
 
         BoomerangWeapon boomerang = currentWeapon != null ? currentWeapon.GetComponent<BoomerangWeapon>() : null;
+        ExoMorphWeapon exoMorph = currentWeapon != null ? currentWeapon.GetComponent<ExoMorphWeapon>() : null;
+
+        // EXO-MORPH não some: apenas retrai suavemente os 4 braços na mochila e relaxa a postura do astronauta
+        if (exoMorph != null)
+        {
+            currentWeapon.SetActive(true);
+            exoMorph.SetRetracted(true, immediate: false);
+            if (playerAnimator != null && defaultAnimatorController != null)
+            {
+                playerAnimator.runtimeAnimatorController = defaultAnimatorController;
+                playerAnimator.Rebind();
+                playerAnimator.Update(0f);
+            }
+            Debug.Log("[Player_WeaponManager] EXO-MORPH retraído nas costas (tecla G).");
+            yield break;
+        }
 
         // Dispara o trigger de guardar arma (mantém o controller do Boomerang para tocar Astronaut_guardando_boomerang)
         if (playerAnimator != null)
@@ -295,6 +324,21 @@ public class Player_WeaponManager : MonoBehaviour
             WeaponOffset offset = currentWeapon != null ? currentWeapon.GetComponent<WeaponOffset>() : null;
             bool isMelee = offset == null || (offset.weaponType != WeaponType.Gun && offset.weaponType != WeaponType.Boomerang && offset.weaponType != WeaponType.ExoMorph);
             attackScript.hasWeapon = isMelee;
+        }
+
+        ExoMorphWeapon exoMorph = currentWeapon != null ? currentWeapon.GetComponent<ExoMorphWeapon>() : null;
+        if (exoMorph != null)
+        {
+            currentWeapon.SetActive(true);
+            exoMorph.SetRetracted(false, immediate: false);
+            if (playerAnimator != null)
+            {
+                playerAnimator.runtimeAnimatorController = activeWeaponController != null ? activeWeaponController : defaultAnimatorController;
+                playerAnimator.Rebind();
+                playerAnimator.Update(0f);
+            }
+            Debug.Log("[Player_WeaponManager] EXO-MORPH desdobrado para combate (tecla G).");
+            yield break;
         }
 
         // Aplica o moveset específico da arma e dispara o trigger
@@ -391,6 +435,9 @@ public class Player_WeaponManager : MonoBehaviour
             else if (lowerName.Contains("exomorph") || lowerName.Contains("exo-morph"))
             {
                 offsetData.weaponType = WeaponType.ExoMorph;
+                offsetData.weaponAnimatorOverride = Resources.Load<RuntimeAnimatorController>("ExoMorphAnimation")
+                    ?? Resources.Load<RuntimeAnimatorController>("Animations/Weapons/ExoMorphAnimation")
+                    ?? Resources.Load<RuntimeAnimatorController>("DaggerAnimation");
             }
             else
             {
@@ -419,6 +466,12 @@ public class Player_WeaponManager : MonoBehaviour
                 offsetData.weaponType = WeaponType.Boomerang;
                 offsetData.weaponAnimatorOverride = Resources.Load<RuntimeAnimatorController>("BoomerangAnimation")
                     ?? Resources.Load<RuntimeAnimatorController>("Animations/Weapons/BoomerangAnimation")
+                    ?? Resources.Load<RuntimeAnimatorController>("DaggerAnimation");
+            }
+            else if (offsetData.weaponType == WeaponType.ExoMorph)
+            {
+                offsetData.weaponAnimatorOverride = Resources.Load<RuntimeAnimatorController>("ExoMorphAnimation")
+                    ?? Resources.Load<RuntimeAnimatorController>("Animations/Weapons/ExoMorphAnimation")
                     ?? Resources.Load<RuntimeAnimatorController>("DaggerAnimation");
             }
             else if (offsetData.weaponType == WeaponType.Dagger)

@@ -46,9 +46,13 @@ public class XRaySilhouetteManager : MonoBehaviour
         public float currentAlpha;
         public bool isOccluded;
         public Material runtimeMat;
+        public Material maskOnlyMat;
         public readonly List<Renderer> sourceRenderers = new List<Renderer>();
         public readonly List<Renderer> overlayRenderers = new List<Renderer>();
+        public readonly List<Renderer> maskSourceRenderers = new List<Renderer>();
+        public readonly List<Renderer> maskOverlayRenderers = new List<Renderer>();
         public int lastKnownActiveRendererCount = -1;
+        public int lastKnownMaskRendererCount = -1;
     }
 
     private static readonly int PropCoreColor = Shader.PropertyToID("_CoreColor");
@@ -154,12 +158,14 @@ public class XRaySilhouetteManager : MonoBehaviour
             playerTarget = CreateTrackedTarget(playerTr, isPlayer: true, dummy: null, swarm: null);
         }
 
-        // Se o jogador trocou de skin ou de modelo ativo, reconstrói os overlays automaticamente
+        // Se o jogador trocou de skin, equipamento (ex: EXO-MORPH) ou modelo ativo, reconstrói os overlays automaticamente
         if (Time.time >= nextPlayerRefreshTime)
         {
             nextPlayerRefreshTime = Time.time + 0.5f;
             int activeCount = CountEligibleBodyRenderers(playerTarget.root, isPlayer: true);
-            if (activeCount != playerTarget.lastKnownActiveRendererCount)
+            int maskCount = CountEligibleEquipmentMaskRenderers(playerTarget.root);
+            if (activeCount != playerTarget.lastKnownActiveRendererCount ||
+                maskCount != playerTarget.lastKnownMaskRendererCount)
             {
                 RebuildOverlaysForTarget(playerTarget);
             }
@@ -292,6 +298,19 @@ public class XRaySilhouetteManager : MonoBehaviour
         mat.SetFloat(PropOpacity, 0f);
         mat.SetFloat(PropStencilRef, isPlayer ? 77f : 78f);
 
+        Material maskOnlyMat = null;
+        if (isPlayer)
+        {
+            // Material exclusivo de Stencil Mask (_Opacity = 0 -> Pass 2 faz discard, só executa Pass 1 em Transparent+40)
+            // Marca o Stencil=77 em qualquer malha de equipamento (ex: EXO-MORPH) na frente do Player para que
+            // a própria arma/mochila NUNCA dispare o X-Ray azul no corpo do astronauta!
+            maskOnlyMat = new Material(silhouetteShader);
+            maskOnlyMat.name = "Player_EquipmentXRayMask_Mat";
+            maskOnlyMat.SetFloat(PropOpacity, 0f);
+            maskOnlyMat.SetFloat(PropStencilRef, 77f);
+            maskOnlyMat.renderQueue = (int)RenderQueue.Transparent + 40;
+        }
+
         TrackedTarget target = new TrackedTarget
         {
             root = root,
@@ -300,6 +319,7 @@ public class XRaySilhouetteManager : MonoBehaviour
             bossController = isPlayer ? null : root.GetComponent<BossController>(),
             isPlayer = isPlayer,
             runtimeMat = mat,
+            maskOnlyMat = maskOnlyMat,
             currentAlpha = 0f,
             isOccluded = false
         };
@@ -320,18 +340,34 @@ public class XRaySilhouetteManager : MonoBehaviour
         target.overlayRenderers.Clear();
         target.sourceRenderers.Clear();
 
+        for (int i = 0; i < target.maskOverlayRenderers.Count; i++)
+        {
+            if (target.maskOverlayRenderers[i] != null)
+                Destroy(target.maskOverlayRenderers[i].gameObject);
+        }
+        target.maskOverlayRenderers.Clear();
+        target.maskSourceRenderers.Clear();
+
         Renderer[] allRenderers = target.root.GetComponentsInChildren<Renderer>(false);
         int eligibleCount = 0;
+        int maskCount = 0;
 
         for (int i = 0; i < allRenderers.Length; i++)
         {
             Renderer src = allRenderers[i];
-            if (!IsEligibleBodyRenderer(src, target.isPlayer)) continue;
-            eligibleCount++;
+            bool isBody = IsEligibleBodyRenderer(src, target.isPlayer);
+            bool isEquipMask = !isBody && target.isPlayer && target.maskOnlyMat != null && IsEligibleEquipmentMaskRenderer(src);
+            if (!isBody && !isEquipMask) continue;
+
+            Material chosenMat = isBody ? target.runtimeMat : target.maskOnlyMat;
+            string suffix = isBody ? "_XRaySilhouette" : "_XRayMaskOnly";
+
+            if (isBody) eligibleCount++;
+            else maskCount++;
 
             if (src is SkinnedMeshRenderer smr && smr.sharedMesh != null)
             {
-                GameObject cloneGo = new GameObject(src.name + "_XRaySilhouette");
+                GameObject cloneGo = new GameObject(src.name + suffix);
                 cloneGo.transform.SetParent(src.transform, false);
                 cloneGo.transform.localPosition = Vector3.zero;
                 cloneGo.transform.localRotation = Quaternion.identity;
@@ -343,17 +379,25 @@ public class XRaySilhouetteManager : MonoBehaviour
                 overlaySmr.rootBone = smr.rootBone;
                 overlaySmr.localBounds = smr.localBounds;
                 overlaySmr.updateWhenOffscreen = true;
-                ConfigureOverlayRenderer(overlaySmr, target.runtimeMat, smr.sharedMesh.subMeshCount);
+                ConfigureOverlayRenderer(overlaySmr, chosenMat, smr.sharedMesh.subMeshCount);
 
-                target.sourceRenderers.Add(smr);
-                target.overlayRenderers.Add(overlaySmr);
+                if (isBody)
+                {
+                    target.sourceRenderers.Add(smr);
+                    target.overlayRenderers.Add(overlaySmr);
+                }
+                else
+                {
+                    target.maskSourceRenderers.Add(smr);
+                    target.maskOverlayRenderers.Add(overlaySmr);
+                }
             }
             else if (src is MeshRenderer mr)
             {
                 MeshFilter mf = mr.GetComponent<MeshFilter>();
                 if (mf == null || mf.sharedMesh == null) continue;
 
-                GameObject cloneGo = new GameObject(src.name + "_XRaySilhouette");
+                GameObject cloneGo = new GameObject(src.name + suffix);
                 cloneGo.transform.SetParent(src.transform, false);
                 cloneGo.transform.localPosition = Vector3.zero;
                 cloneGo.transform.localRotation = Quaternion.identity;
@@ -363,14 +407,23 @@ public class XRaySilhouetteManager : MonoBehaviour
                 overlayMf.sharedMesh = mf.sharedMesh;
 
                 MeshRenderer overlayMr = cloneGo.AddComponent<MeshRenderer>();
-                ConfigureOverlayRenderer(overlayMr, target.runtimeMat, mf.sharedMesh.subMeshCount);
+                ConfigureOverlayRenderer(overlayMr, chosenMat, mf.sharedMesh.subMeshCount);
 
-                target.sourceRenderers.Add(mr);
-                target.overlayRenderers.Add(overlayMr);
+                if (isBody)
+                {
+                    target.sourceRenderers.Add(mr);
+                    target.overlayRenderers.Add(overlayMr);
+                }
+                else
+                {
+                    target.maskSourceRenderers.Add(mr);
+                    target.maskOverlayRenderers.Add(overlayMr);
+                }
             }
         }
 
         target.lastKnownActiveRendererCount = eligibleCount;
+        target.lastKnownMaskRendererCount = maskCount;
     }
 
     private void ConfigureOverlayRenderer(Renderer r, Material mat, int subMeshCount)
@@ -401,13 +454,52 @@ public class XRaySilhouetteManager : MonoBehaviour
         return count;
     }
 
+    private int CountEligibleEquipmentMaskRenderers(Transform root)
+    {
+        if (root == null) return 0;
+        Renderer[] all = root.GetComponentsInChildren<Renderer>(false);
+        int count = 0;
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (IsEligibleEquipmentMaskRenderer(all[i]))
+                count++;
+        }
+        return count;
+    }
+
+    private bool IsEligibleEquipmentMaskRenderer(Renderer r)
+    {
+        if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) return false;
+        if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) return false;
+
+        string name = r.gameObject.name;
+        if (name.EndsWith("_XRaySilhouette") || name.EndsWith("_XRayMaskOnly")) return false;
+
+        string lower = name.ToLowerInvariant();
+        if (lower.Contains("shadow") || lower.Contains("vfx") || lower.Contains("trail") ||
+            lower.Contains("flash") || lower.Contains("steam") || lower.Contains("beam") ||
+            lower.Contains("aim") || lower.Contains("indicator") || lower.Contains("decal") ||
+            lower.Contains("ring") || lower.Contains("shield") || lower.Contains("aura") ||
+            lower.Contains("canvas") || lower.Contains("healthbar") || lower.Contains("marker"))
+        {
+            return false;
+        }
+
+        if (r.GetComponentInParent<Canvas>() != null) return false;
+
+        return r.GetComponentInParent<ExoMorphWeapon>() != null ||
+               r.GetComponentInParent<WeaponOffset>() != null ||
+               r.GetComponentInParent<BoomerangWeapon>() != null ||
+               r.GetComponentInParent<GunAttack>() != null;
+    }
+
     private bool IsEligibleBodyRenderer(Renderer r, bool isPlayer)
     {
         if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) return false;
         if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) return false;
 
         string name = r.gameObject.name;
-        if (name.EndsWith("_XRaySilhouette")) return false;
+        if (name.EndsWith("_XRaySilhouette") || name.EndsWith("_XRayMaskOnly")) return false;
 
         string lower = name.ToLowerInvariant();
         if (lower.Contains("shadow") || lower.Contains("vfx") || lower.Contains("trail") ||
@@ -462,6 +554,14 @@ public class XRaySilhouetteManager : MonoBehaviour
                 overlay.enabled = false;
             }
         }
+        for (int i = 0; i < target.maskOverlayRenderers.Count; i++)
+        {
+            Renderer maskOv = target.maskOverlayRenderers[i];
+            if (maskOv != null && maskOv.enabled)
+            {
+                maskOv.enabled = false;
+            }
+        }
     }
 
     private void FadeAndSetOverlay(TrackedTarget target, bool shouldShow, float dt)
@@ -495,6 +595,20 @@ public class XRaySilhouetteManager : MonoBehaviour
                 overlay.enabled = enableThis;
             }
         }
+
+        // Mantém as máscaras de equipamento (EXO-MORPH, armas) ativas sempre que o X-Ray do Player estiver ativo
+        for (int i = 0; i < target.maskOverlayRenderers.Count; i++)
+        {
+            Renderer maskOv = target.maskOverlayRenderers[i];
+            Renderer maskSrc = i < target.maskSourceRenderers.Count ? target.maskSourceRenderers[i] : null;
+            if (maskOv == null) continue;
+
+            bool enableMask = visible && (maskSrc == null || (maskSrc.enabled && maskSrc.gameObject.activeInHierarchy));
+            if (maskOv.enabled != enableMask)
+            {
+                maskOv.enabled = enableMask;
+            }
+        }
     }
 
     private Transform FindPlayerTransform()
@@ -518,10 +632,23 @@ public class XRaySilhouetteManager : MonoBehaviour
         target.overlayRenderers.Clear();
         target.sourceRenderers.Clear();
 
+        for (int i = 0; i < target.maskOverlayRenderers.Count; i++)
+        {
+            if (target.maskOverlayRenderers[i] != null)
+                Destroy(target.maskOverlayRenderers[i].gameObject);
+        }
+        target.maskOverlayRenderers.Clear();
+        target.maskSourceRenderers.Clear();
+
         if (target.runtimeMat != null)
         {
             Destroy(target.runtimeMat);
             target.runtimeMat = null;
+        }
+        if (target.maskOnlyMat != null)
+        {
+            Destroy(target.maskOnlyMat);
+            target.maskOnlyMat = null;
         }
     }
 
