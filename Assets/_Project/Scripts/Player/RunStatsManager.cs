@@ -156,18 +156,18 @@ public class RunStatsManager : MonoBehaviour
         if (totalEssenceCollected < 0 || totalEssenceSpent < 0 || totalDamageDealt < 0 || totalDamageTaken < 0 || totalMobsKilled < 0)
             MarkRunModified("sanidade: contador da run negativo");
 
-        // 3. Essência atual do jogador: nunca negativa.
+        // 3. Essência atual do jogador: nunca negativa nem acima de teto absurdo.
         PlayerEssence essence = FindFirstObjectByType<PlayerEssence>();
-        if (essence != null && essence.currentEssence < 0)
-            MarkRunModified("sanidade: essência negativa");
+        if (essence != null && (essence.currentEssence < 0 || essence.currentEssence > 10000000))
+            MarkRunModified("sanidade: essência fora dos limites");
 
-        // 4. Atributos: vida máxima e multiplicador de dano válidos.
+        // 4. Atributos: vida máxima e multiplicador de dano válidos (sem valores inválidos ou memória adulterada).
         PlayerHealth health = FindFirstObjectByType<PlayerHealth>();
-        if (health != null && health.maxHealth <= 0)
+        if (health != null && (health.maxHealth <= 0 || health.maxHealth > 1000000))
             MarkRunModified("sanidade: vida máxima inválida");
 
         PlayerAttributesOffensive off = PlayerAttributesOffensive.Instance;
-        if (off != null && (float.IsNaN(off.baseDamageMultiplier) || off.baseDamageMultiplier <= 0f))
+        if (off != null && (float.IsNaN(off.baseDamageMultiplier) || float.IsInfinity(off.baseDamageMultiplier) || off.baseDamageMultiplier <= 0f || off.baseDamageMultiplier > 1000f))
             MarkRunModified("sanidade: multiplicador de dano inválido");
     }
 

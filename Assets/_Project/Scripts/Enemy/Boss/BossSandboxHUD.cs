@@ -38,6 +38,7 @@ public class BossSandboxHUD : MonoBehaviour
             panelVisible = !panelVisible;
             if (panelVisible)
             {
+                RunStatsManager.Instance?.MarkRunModified("sandbox F8 (Boss)");
                 Cursor.visible = true;
                 Cursor.lockState = CursorLockMode.None;
             }

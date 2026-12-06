@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
+using TMPro;
 
 public class GunAttack : MonoBehaviour
 {
@@ -70,8 +71,8 @@ public class GunAttack : MonoBehaviour
     [Min(0.1f)] public float secondaryEnemyKnockbackMultiplier = 8.5f;
     [Tooltip("Duração do atordoamento (stun/stagger) aplicado aos inimigos para segurá-los no lugar.")]
     [Min(0f)] public float secondaryEnemyStunDuration = 0.45f;
-    [Tooltip("Percentual de lentidão residual após o impacto (0.60 = 60% de lentidão).")]
-    [Range(0f, 1f)] public float secondaryEnemySlowPercent = 0.60f;
+    [Tooltip("Percentual de lentidão residual após o impacto (0.30 = 30% de leve lentidão).")]
+    [Range(0f, 1f)] public float secondaryEnemySlowPercent = 0.30f;
     [Tooltip("Duração da lentidão residual aplicada aos inimigos.")]
     [Min(0f)] public float secondaryEnemySlowDuration = 2.0f;
     [Tooltip("Velocidade do mini-dash de recuo do próprio jogador para trás.")]
@@ -122,6 +123,10 @@ public class GunAttack : MonoBehaviour
     private int lastHUDCharge = -1;
     private int lastHUDCapacity = -1;
     private Color lastHUDTint = new Color(-1f, -1f, -1f, -1f);
+    private RectTransform secondarySkillHUDRoot;
+    private Image secondarySkillFillImage;
+    private TextMeshProUGUI secondarySkillLabel;
+    private AudioSource secondarySfxSource;
 
     public int BatteryCharge => batteryCharge;
     public bool IsRecharging { get; private set; }
@@ -215,6 +220,7 @@ public class GunAttack : MonoBehaviour
             BeginManualReload();
         UpdateBattery();
         RefreshBatteryHUD();
+        RefreshSecondarySkillHUD();
         SetAnimatorBool("IsReloading", IsRecharging);
 
         UpdateAimCursor();
@@ -585,6 +591,45 @@ public class GunAttack : MonoBehaviour
             batteryHUDRoot.anchorMin = new Vector2(0f, 1f);
             batteryHUDRoot.anchorMax = new Vector2(0f, 1f);
             batteryHUDRoot.pivot = new Vector2(0f, 1f);
+
+            // Indicador compacto de cooldown da Habilidade Secundária (Botão Direito) logo abaixo dos orbes da bateria
+            GameObject skillObj = new GameObject("SecondarySkillHUD", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            skillObj.transform.SetParent(canvasObject.transform, false);
+            secondarySkillHUDRoot = skillObj.GetComponent<RectTransform>();
+            secondarySkillHUDRoot.anchorMin = new Vector2(0f, 1f);
+            secondarySkillHUDRoot.anchorMax = new Vector2(0f, 1f);
+            secondarySkillHUDRoot.pivot = new Vector2(0f, 1f);
+            secondarySkillHUDRoot.sizeDelta = new Vector2(158f, 22f);
+            Image skillBg = skillObj.GetComponent<Image>();
+            skillBg.color = new Color(0.05f, 0.08f, 0.12f, 0.85f);
+            skillBg.raycastTarget = false;
+
+            GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            fillObj.transform.SetParent(skillObj.transform, false);
+            RectTransform fillRt = fillObj.GetComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = new Vector2(2f, 2f);
+            fillRt.offsetMax = new Vector2(-2f, -2f);
+            secondarySkillFillImage = fillObj.GetComponent<Image>();
+            secondarySkillFillImage.color = new Color(0.14f, 0.82f, 0.96f, 0.85f);
+            secondarySkillFillImage.raycastTarget = false;
+
+            GameObject lblObj = new GameObject("Label", typeof(RectTransform));
+            lblObj.transform.SetParent(skillObj.transform, false);
+            RectTransform lblRt = lblObj.GetComponent<RectTransform>();
+            lblRt.anchorMin = Vector2.zero;
+            lblRt.anchorMax = Vector2.one;
+            lblRt.offsetMin = Vector2.zero;
+            lblRt.offsetMax = Vector2.zero;
+            secondarySkillLabel = lblObj.AddComponent<TextMeshProUGUI>();
+            TMP_FontAsset gameFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/Oswald Bold SDF");
+            if (gameFont != null) secondarySkillLabel.font = gameFont;
+            secondarySkillLabel.fontSize = 13f;
+            secondarySkillLabel.fontStyle = FontStyles.Bold;
+            secondarySkillLabel.alignment = TextAlignmentOptions.Center;
+            secondarySkillLabel.color = Color.white;
+            secondarySkillLabel.raycastTarget = false;
         }
 
         // Limpa referências a imagens destruídas em transição de cena
@@ -670,6 +715,46 @@ public class GunAttack : MonoBehaviour
         lastHUDCapacity = capacity;
         lastHUDCharge = batteryCharge;
         lastHUDTint = displayTint;
+    }
+
+    private void RefreshSecondarySkillHUD()
+    {
+        if (secondarySkillHUDRoot == null) return;
+        bool visible = enableSecondarySkill && batteryHUDCanvas != null && batteryHUDCanvas.gameObject.activeInHierarchy;
+        if (secondarySkillHUDRoot.gameObject.activeSelf != visible)
+            secondarySkillHUDRoot.gameObject.SetActive(visible);
+        if (!visible) return;
+
+        float orbsHeight = batteryHUDRoot != null ? batteryHUDRoot.sizeDelta.y : 42f;
+        secondarySkillHUDRoot.anchoredPosition = new Vector2(batteryHUDOffset.x, batteryHUDOffset.y - orbsHeight - 8f);
+
+        float cdRem = SecondaryCooldownRemaining;
+        bool onCooldown = cdRem > 0.01f;
+        bool hasAmmo = batteryCharge >= secondaryBatteryCost || infiniteBatteryDuration > 0f;
+
+        if (secondarySkillFillImage != null)
+        {
+            float fill01 = onCooldown ? (1f - SecondaryCooldown01) : 1f;
+            secondarySkillFillImage.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(fill01), 1f);
+            if (onCooldown)
+                secondarySkillFillImage.color = new Color(0.95f, 0.58f, 0.14f, 0.85f);
+            else if (!hasAmmo || IsRecharging)
+                secondarySkillFillImage.color = new Color(0.45f, 0.48f, 0.54f, 0.72f);
+            else
+                secondarySkillFillImage.color = new Color(0.14f, 0.85f, 0.98f, 0.90f);
+        }
+
+        if (secondarySkillLabel != null)
+        {
+            if (onCooldown)
+                secondarySkillLabel.text = $"RMB  {cdRem:F1}s";
+            else if (IsRecharging)
+                secondarySkillLabel.text = "RMB  RECARGA";
+            else if (!hasAmmo)
+                secondarySkillLabel.text = $"RMB  -{secondaryBatteryCost} MUN";
+            else
+                secondarySkillLabel.text = "RMB  PRONTO";
+        }
     }
 
     private bool TryGetAimPoint(out Vector3 aimPoint)
@@ -1102,7 +1187,7 @@ public class GunAttack : MonoBehaviour
 
         if (secondaryFireSFX != null)
         {
-            AudioSource.PlayClipAtPoint(secondaryFireSFX, spawnPoint.position, secondaryFireVolume);
+            PlaySecondaryFireSfx();
         }
 
         // 8. Reinicia animação do disparo e notifica ouvintes
@@ -1112,6 +1197,28 @@ public class GunAttack : MonoBehaviour
 
         Debug.Log($"[GunAttack] 💥 Habilidade Secundária disparada! Munições consumidas: {secondaryBatteryCost}. Mini-dash player: {playerRecoilMiniDashSpeed} m/s, Knockback inimigo: {finalKnockback}, Cooldown: {secondaryCooldown}s.");
         return true;
+    }
+
+    private void PlaySecondaryFireSfx()
+    {
+        if (secondaryFireSFX == null) return;
+        if (secondarySfxSource == null)
+        {
+            secondarySfxSource = gameObject.AddComponent<AudioSource>();
+            secondarySfxSource.playOnAwake = false;
+            secondarySfxSource.loop = false;
+            secondarySfxSource.spatialBlend = 0f;
+            if (GlobalAudioManager.Instance != null && GlobalAudioManager.Instance.sfxGroup != null)
+            {
+                secondarySfxSource.outputAudioMixerGroup = GlobalAudioManager.Instance.sfxGroup;
+            }
+        }
+
+        float effectiveVol = Mathf.Clamp01(secondaryFireVolume * GlobalAudioManager.SFXVolumeMultiplier);
+        if (effectiveVol > 0.001f)
+        {
+            secondarySfxSource.PlayOneShot(secondaryFireSFX, effectiveVol);
+        }
     }
 
     /// <summary>

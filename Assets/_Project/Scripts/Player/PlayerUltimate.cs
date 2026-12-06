@@ -122,7 +122,8 @@ public class PlayerUltimate : MonoBehaviour
         }
 
         if (Input.anyKeyDown && !AimSettings.IsGameplayUIOpen() &&
-            (Input.GetKeyDown(EquippedUltimateKey) || (EquippedUltimateKey != KeyCode.R && Input.GetKeyDown(KeyCode.U))))
+            (Input.GetKeyDown(EquippedUltimateKey) || Input.GetKeyDown(KeyCode.U) ||
+             (GetEquippedWeaponType(false) == WeaponType.Boomerang && Input.GetKeyDown(KeyCode.R))))
         {
             Debug.Log($"[PlayerUltimate] Tecla U pressionada! Ready={isUltimateReady}, Active={isUltimateActive}, CD={currentCooldown:F1}s");
 
@@ -457,7 +458,7 @@ public class PlayerUltimate : MonoBehaviour
         return true;
     }
 
-    public KeyCode EquippedUltimateKey => GetEquippedWeaponType(false) == WeaponType.Boomerang ? KeyCode.R : ultimateKey;
+    public KeyCode EquippedUltimateKey => ultimateKey;
 
     private WeaponType GetEquippedWeaponType(bool warn = true)
     {

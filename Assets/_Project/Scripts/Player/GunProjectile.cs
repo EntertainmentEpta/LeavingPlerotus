@@ -166,13 +166,19 @@ public class GunProjectile : MonoBehaviour
             Tier4EffectManager damageT4 = FindFirstObjectByType<Tier4EffectManager>();
             if (damageT4 != null) damageT4.ApplyDamageDealtEffects(hitDamage);
             if (damageT4 != null) damageT4.ApplyAreaDamageEffects(target.gameObject, hitDamage);
-            ApplyKnockback(target);
-            if (isSecondarySkill)
+            bool isBossOrCasulo = target.GetComponent<BossController>() != null ||
+                                  target.GetComponentInParent<BossController>() != null ||
+                                  target.GetComponent<CristalCasulo>() != null ||
+                                  target.GetComponentInParent<CristalCasulo>() != null;
+
+            ApplyKnockback(target, isBossOrCasulo);
+            if (isSecondarySkill && !isBossOrCasulo)
             {
                 EnemyKnockbackTrailVFX.AttachTo(target.gameObject, Mathf.Max(0.45f, stunDuration));
             }
-            if (stunDuration > 0f) target.ApplyStun(stunDuration);
-            if (slowOnHit > 0f) target.ApplySlow(slowOnHit, slowDuration);
+            // Proteção de Boss/Casulo: a skill secundária (3.5s CD) não pode stunar o Boss ignorando a barra de Poise
+            if (stunDuration > 0f && !isBossOrCasulo) target.ApplyStun(stunDuration);
+            if (slowOnHit > 0f && !isBossOrCasulo) target.ApplySlow(slowOnHit, slowDuration);
 
             // Efeitos T4 on-hit (ex: Poison do Espinho Venenoso T4)
             if (target.CurrentHealth > 0)
@@ -204,11 +210,13 @@ public class GunProjectile : MonoBehaviour
         }
     }
 
-    private void ApplyKnockback(DummyHealth target)
+    private void ApplyKnockback(DummyHealth target, bool isBossOrCasulo = false)
     {
         if (knockback <= 0f || target == null) return;
+        // Respeita imunidade total a knockback (Bosses, Casulo e estruturas imóveis com knockbackResistance >= 0.99)
+        if (isBossOrCasulo || target.knockbackResistance >= 0.99f) return;
 
-        // Garante que mesmo inimigos pesados (ex: Bismutado com 0.95 de resistência) sintam pelo menos 40% do empurrão
+        // Garante que inimigos pesados comuns (ex: Bismutado com 0.95 de resistência) ainda sintam pelo menos 40% do empurrão
         float effectiveKnockback = knockback * Mathf.Max(0.40f, 1f - target.knockbackResistance);
         if (effectiveKnockback <= 0.001f) return;
 

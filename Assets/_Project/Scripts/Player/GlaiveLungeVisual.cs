@@ -89,6 +89,7 @@ internal sealed class GlaiveLungeVisual
         foreach (var skin in player.GetComponentsInChildren<SkinnedMeshRenderer>())
         {
             if (!skin.enabled || !skin.sharedMesh || skin.forceRenderingOff) continue;
+            if (skin.gameObject.name.EndsWith("_XRaySilhouette")) continue;
             var slots = skin.sharedMaterials;
             skins.Add(skin, slots);
             var replacements = new Material[slots.Length];
