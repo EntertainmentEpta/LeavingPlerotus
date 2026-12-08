@@ -614,6 +614,7 @@ public class InventoryUI : MonoBehaviour
 
     void CreateInventoryUI()
     {
+        ApplyTraineeOverrides();
         /* 
          * =================================================================================
          * COMO ATIVAR A INTERFACE CUSTOMIZADA POR PREFAB DEPOIS:
@@ -798,6 +799,14 @@ public class InventoryUI : MonoBehaviour
         panelBorderImg.color = PANEL_BORDER;
         panelBorderImg.raycastTarget = false;
         panelBorderImg.type = Image.Type.Sliced;
+
+        // [Desafio Trainee] Painel do Inventário (moldura 9-slice) + entrada animada
+        if (TraineeUI.Skin(panelBg, "Infusao/Bancada", true, 22f))
+        {
+            panelBorderImg.enabled = false;
+            glassHighlightImg.enabled = false;
+        }
+        TraineeUI.Ensure<UIPopIn>(panelObject);
         panelBorderImg.fillCenter = false;
         panelBorderObj.transform.SetAsFirstSibling();
 
@@ -895,6 +904,8 @@ public class InventoryUI : MonoBehaviour
             Image previewBg = previewPanelObject.AddComponent<Image>();
             previewBg.color = PANEL_BG;
             previewBg.raycastTarget = true;
+            bool traineePreview = TraineeUI.Skin(previewBg, "Inventario/Visualizador", true, 22f);
+            TraineeUI.Ensure<UIPopIn>(previewPanelObject);
 
             // Sombra do preview
             Shadow previewShadow = previewPanelObject.AddComponent<Shadow>();
@@ -934,6 +945,7 @@ public class InventoryUI : MonoBehaviour
             borderImg.color = PANEL_BORDER;
             borderImg.type = Image.Type.Sliced;
             borderImg.fillCenter = false;
+            if (traineePreview) borderImg.enabled = false;
 
             // RawImage interno para exibir a câmera
             GameObject rawImageObj = new GameObject("PreviewRawImage");
@@ -979,6 +991,7 @@ public class InventoryUI : MonoBehaviour
             Image statsBg = statsPanelObject.AddComponent<Image>();
             statsBg.color = new Color(0.08f, 0.08f, 0.12f, 0.85f); // ligeiramente mais claro que o PANEL_BG
             statsBg.raycastTarget = true;
+            bool traineeStats = TraineeUI.Skin(statsBg, "Inventario/VidaEscudoOrbs", true, 14f);
 
             // Glass Highlight superior do painel de stats
             GameObject statsHighlightObj = new GameObject("StatsGlassHighlight");
@@ -1013,6 +1026,7 @@ public class InventoryUI : MonoBehaviour
             statsBorderImg.color = PANEL_BORDER;
             statsBorderImg.type = Image.Type.Sliced;
             statsBorderImg.fillCenter = false;
+            if (traineeStats) statsBorderImg.enabled = false;
 
             // Layout horizontal para alinhar HP, Armadura e Orbs lado a lado
             HorizontalLayoutGroup layoutGroup = statsPanelObject.AddComponent<HorizontalLayoutGroup>();
@@ -1139,6 +1153,87 @@ public class InventoryUI : MonoBehaviour
 
         // === Painel Lateral do Histórico de Infusões ===
         CreateInfusionHistoryPanel(panelObject.transform);
+        ApplyTraineeLayout();
+    }
+
+    // ============================================================
+    //  [Desafio Trainee] Composição conforme "img's/d4 - inventario.png"
+    //  Visualizador (esq.) + 3 caixas de status | Grade 5x3 | Infusões (dir.) | Bolsa Sintética (abaixo)
+    // ============================================================
+    static bool TraineeOn => TraineeUI.Get("Infusao/Bancada") != null;
+
+    void ApplyTraineeOverrides()
+    {
+        if (!TraineeOn) return;
+        columns = 5; slotSize = 96f; slotSpacing = 30f;
+        inventoryScale = 1f; previewScale = 1f;
+        inventoryPanelPosition = new Vector3(125f, 103f, 0f);
+        previewPanelPosition = new Vector3(-513f, 99f, 0f);
+        previewPanelSize = new Vector2(462f, 560f);
+    }
+
+    void ApplyTraineeLayout()
+    {
+        if (!TraineeOn || panelRect == null) return;
+        panelRect.anchoredPosition3D = inventoryPanelPosition;
+        panelRect.localScale = Vector3.one;
+        panelRect.sizeDelta = new Vector2(706f, 492f);
+        foreach (var n in new[] { "Header", "TopAccent" })
+        {
+            var t = panelObject.transform.Find(n);
+            if (t != null) t.gameObject.SetActive(false);
+        }
+        if (scrollViewRect != null)
+        {
+            scrollViewRect.anchoredPosition = Vector2.zero;
+            scrollViewRect.sizeDelta = new Vector2(columns * (slotSize + slotSpacing) - slotSpacing + 10f, 3f * slotSize + 2f * slotSpacing + 10f);
+        }
+        if (infusionHistoryPanelObj != null)
+        {
+            var rt = (RectTransform)infusionHistoryPanelObj.transform;
+            rt.anchorMin = new Vector2(1f, 0.05f); rt.anchorMax = new Vector2(1f, 0.95f);
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.anchoredPosition = new Vector2(-4f, 0f);
+            rt.sizeDelta = new Vector2(190f, 0f);
+        }
+        if (mergeButtonObj != null)
+        {
+            var rt = (RectTransform)mergeButtonObj.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 8f);
+            rt.sizeDelta = new Vector2(220f, 46f);
+        }
+        if (previewPanelObject != null)
+        {
+            var rt = (RectTransform)previewPanelObject.transform;
+            rt.anchoredPosition3D = previewPanelPosition; rt.sizeDelta = previewPanelSize; rt.localScale = Vector3.one;
+            var raw = previewPanelObject.transform.Find("PreviewRawImage") as RectTransform;
+            if (raw != null) raw.sizeDelta = new Vector2(-28f, -28f);
+        }
+        if (statsPanelObject != null)
+        {
+            var rt = (RectTransform)statsPanelObject.transform;
+            rt.localScale = Vector3.one;
+            rt.sizeDelta = new Vector2(previewPanelSize.x, 64f);
+            rt.anchoredPosition3D = new Vector3(previewPanelPosition.x, previewPanelPosition.y - previewPanelSize.y / 2f - 55f, 0f);
+            var bg = statsPanelObject.GetComponent<Image>();
+            if (bg != null) bg.color = new Color(0f, 0f, 0f, 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                if (statsPanelObject.transform.Find("TraineeBox_" + i) != null) continue;
+                var go = new GameObject("TraineeBox_" + i, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                go.GetComponent<LayoutElement>().ignoreLayout = true;
+                var b = (RectTransform)go.transform;
+                b.SetParent(statsPanelObject.transform, false);
+                b.SetSiblingIndex(0);
+                b.anchorMin = new Vector2(i / 3f, 0f); b.anchorMax = new Vector2((i + 1) / 3f, 1f);
+                b.offsetMin = new Vector2(i == 0 ? 0f : 8f, 0f); b.offsetMax = new Vector2(i == 2 ? 0f : -8f, 0f);
+                var img = go.GetComponent<Image>();
+                img.raycastTarget = false;
+                TraineeUI.Skin(img, "Inventario/VidaEscudoOrbs", true, 10f);
+            }
+        }
     }
 
     // ============================================================
@@ -1150,6 +1245,12 @@ public class InventoryUI : MonoBehaviour
     /// O painel exibe o histórico de itens infundidos na arma do jogador.
     /// Posicionado do lado de fora do painel para não sobrepor outras UIs.
     /// </summary>
+    // [Desafio Trainee] ItemTier → índice de slot (0 comum, 1 incomum, 2 raro, 4 lendário)
+    static int TraineeTierIndex(ItemTier t)
+    {
+        switch (t) { case ItemTier.Uncommon: return 1; case ItemTier.Rare: return 2; case ItemTier.Legendary: return 4; default: return 0; }
+    }
+
     void CreateInfusionHistoryPanel(Transform parentCanvas)
     {
         int uiLayer = gameObject.layer;
@@ -1172,6 +1273,9 @@ public class InventoryUI : MonoBehaviour
         Image panelBg = infusionHistoryPanelObj.AddComponent<Image>();
         panelBg.color = new Color(0.1f, 0.1f, 0.15f, 0.95f);
         panelBg.raycastTarget = true;
+        // [Desafio Trainee] Painel de Histórico de Infusões
+        TraineeUI.Skin(panelBg, "Inventario/Infusoes", true, 16f);
+        TraineeUI.Ensure<UIPopIn>(infusionHistoryPanelObj);
 
         // Sombra para profundidade
         Shadow panelShadow = infusionHistoryPanelObj.AddComponent<Shadow>();
@@ -1270,6 +1374,7 @@ public class InventoryUI : MonoBehaviour
             Image slotBg = iconContainer.AddComponent<Image>();
             Color tierColor = infusion.data.GetTierColor();
             slotBg.color = new Color(tierColor.r * 0.25f + 0.04f, tierColor.g * 0.25f + 0.04f, tierColor.b * 0.25f + 0.06f, 0.9f);
+            TraineeUI.Skin(slotBg, TraineeUI.RaritySlot(TraineeTierIndex(infusion.data.tier)));
             slotBg.raycastTarget = true; // Permite hover com mouse para ver características
 
             // Adiciona listener de hover e clique direito para extrair infusão
@@ -1448,6 +1553,7 @@ public class InventoryUI : MonoBehaviour
         {
             contentRect.sizeDelta = new Vector2(gridWidth, gridHeight);
         }
+        ApplyTraineeLayout();
 
         // Mostra/esconde scrollbar
         bool needsScroll = rows > MAX_VISIBLE_ROWS;
@@ -1545,6 +1651,8 @@ public class InventoryUI : MonoBehaviour
 
         Button btn = btnObj.AddComponent<Button>();
         btn.onClick.AddListener(CloseInventory);
+        // [Desafio Trainee] X de fechar ilustrado
+        bool traineeX = TraineeUI.SkinButton(btn, "Infusao/XFechar", null, null, null, false);
 
         // Cores do botão no hover
         ColorBlock colors = btn.colors;
@@ -1567,6 +1675,7 @@ public class InventoryUI : MonoBehaviour
         xObj.AddComponent<CanvasRenderer>();
         TextMeshProUGUI xText = xObj.AddComponent<TextMeshProUGUI>();
         xText.text = "X";
+        if (traineeX) xText.enabled = false;
         xText.fontSize = 16f;
         xText.color = Color.white;
         xText.alignment = TextAlignmentOptions.Center;
@@ -1746,6 +1855,8 @@ public class InventoryUI : MonoBehaviour
         cb.colorMultiplier = 1.5f;
         cb.fadeDuration = 0.1f;
         mergeButton.colors = cb;
+        // [Desafio Trainee] Botão de fusão com 4 estados (Normal/Hover/Pressed/Disabled)
+        TraineeUI.SkinButton(mergeButton, "Infusao/BotaoNormal", "Infusao/BotaoInfundindo", "Infusao/BotaoPressed", "Infusao/BotaoDisabled", true, 10f);
 
         GameObject textObj = new GameObject("Text");
         textObj.transform.SetParent(mergeButtonObj.transform, false);

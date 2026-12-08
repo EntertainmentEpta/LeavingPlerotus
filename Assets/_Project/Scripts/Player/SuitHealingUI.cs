@@ -202,6 +202,8 @@ public class SuitHealingUI : MonoBehaviour
         RefreshVisuals();
     }
 
+    private bool traineeSkin;
+
     private void RefreshVisuals()
     {
         if (healingSystem == null || barFillImage == null) return;
@@ -244,6 +246,8 @@ public class SuitHealingUI : MonoBehaviour
             panelBgImage.color = hasSlotReady
                 ? Color.Lerp(new Color(0.04f, 0.08f, 0.06f, 0.94f), new Color(0.03f, 0.18f, 0.10f, 0.94f), readyPulse * (allFull ? 1f : 0.55f))
                 : new Color(0.04f, 0.08f, 0.06f, 0.94f);
+        if (traineeSkin && panelBgImage != null)
+            panelBgImage.color = hasSlotReady ? Color.Lerp(Color.white, new Color(0.75f, 1f, 0.85f, 1f), readyPulse * (allFull ? 1f : 0.55f)) : Color.white;
 
         // 1.5 Pills dos Slots Guardados (2 base, 3 com melhoria do robozinho)
         for (int i = 0; i < slotPills.Length; i++)
@@ -399,6 +403,9 @@ public class SuitHealingUI : MonoBehaviour
         panelBgImage.sprite = pixel;
         panelBgImage.color = new Color(0.04f, 0.08f, 0.06f, 0.94f);
 
+        // [Desafio Trainee] Fundo da Cura no Traje (9-slice)
+        traineeSkin = TraineeUI.Skin(panelBgImage, "HUD/CuraFundo", true, 16f);
+
         panelOutline = panelObj.AddComponent<Outline>();
         panelOutline.effectColor = panelBorderColor;
         panelOutline.effectDistance = new Vector2(1.5f, -1.5f);
@@ -519,6 +526,14 @@ public class SuitHealingUI : MonoBehaviour
         barFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
         barFillImage.color = chargingColor;
         barFillImage.fillAmount = 0f;
+
+        // [Desafio Trainee] Cápsula de cura por cima da barra de biomassa
+        if (TraineeUI.AddLayer(barBgObj.transform, "HUD/Cura", false, 18f, false, new Vector2(6f, 5f)) != null)
+        {
+            barBg.color = new Color(0.05f, 0.03f, 0.08f, 0.9f);
+            barFillRect.offsetMin = new Vector2(4, 3);
+            barFillRect.offsetMax = new Vector2(-4, -3);
+        }
 
         // Texto sobre a barra
         GameObject barTextObj = new GameObject("BiomassText");

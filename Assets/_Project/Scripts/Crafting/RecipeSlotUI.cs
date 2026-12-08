@@ -46,6 +46,9 @@ public class RecipeSlotUI : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
         // Background
         backgroundImage = gameObject.GetComponent<Image>() ?? gameObject.AddComponent<Image>();
         backgroundImage.color = SLOT_BG;
+        // [Desafio Trainee] Linha de receita = "opção de craft" ilustrada
+        traineeSkin = TraineeUI.Skin(backgroundImage, "Mesa/OpcaoCraft", true, 10f);
+        if (traineeSkin) backgroundImage.color = new Color(0.82f, 0.82f, 0.88f, 1f);
         backgroundImage.raycastTarget = true;
 
         // Garante dimensão e LayoutElement para respeitar a altura na lista
@@ -206,9 +209,24 @@ public class RecipeSlotUI : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
         UpdateVisual();
     }
 
+    private bool traineeSkin;
+
     private void UpdateVisual()
     {
         if (backgroundImage == null) return;
+
+        if (traineeSkin)
+        {
+            backgroundImage.color = isFaded ? new Color(0.6f, 0.6f, 0.65f, 0.45f)
+                                  : isSelected ? new Color(0.85f, 0.75f, 1f, 1f)
+                                  : isHovered ? Color.white
+                                  : new Color(0.82f, 0.82f, 0.88f, 1f);
+            if (slotOutline != null)
+                slotOutline.effectColor = isFaded ? new Color(0f, 0f, 0f, 0f)
+                                        : isSelected ? (isAlreadyBuilt ? new Color(0f, 0.95f, 0.65f, 0.9f) : (canCraft ? BORDER_CAN_CRAFT : BORDER_CANT_CRAFT))
+                                        : new Color(0f, 0f, 0f, 0f);
+            return;
+        }
 
         if (isFaded)
         {

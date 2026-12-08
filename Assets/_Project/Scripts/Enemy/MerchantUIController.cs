@@ -283,6 +283,41 @@ public class MerchantUIController : MonoBehaviour
         
         SetupRightSideText();
         SetupSurgeryLayout();
+        SkinTraineeCards();
+    }
+
+    /// <summary>[Desafio Trainee] Lado direito: artes das cartas Cirurgia / Blood Exchange / Artefato.
+    /// O lado esquerdo (Pacto de Sangue) NÃO é alterado, conforme o desafio.</summary>
+    private void SkinTraineeCards()
+    {
+        SkinCard(btnRemocao, "Mercador/Cirurgia", txtRemocaoCost);
+        SkinCard(btnCambioSangue, "Mercador/BloodExchange", txtCambioCost);
+        SkinCard(btnComprarArtefato, "Mercador/Artefato", txtArtefatoCost);
+        if (removalListPanel != null)
+        {
+            var img = removalListPanel.GetComponent<Image>();
+            if (img != null) TraineeUI.Skin(img, "Infusao/InventarioBancada", true, 22f);
+            TraineeUI.Ensure<UIPopIn>(removalListPanel);
+        }
+    }
+
+    private static void SkinCard(Button b, string key, TextMeshProUGUI keepText)
+    {
+        if (b == null) return;
+        var img = b.targetGraphic as Image ?? b.GetComponent<Image>();
+        if (!TraineeUI.Skin(img, key)) return;
+        img.type = Image.Type.Simple;
+        // O título já está na arte: esconde rótulos duplicados, mantendo o custo
+        foreach (var t in b.GetComponentsInChildren<TextMeshProUGUI>(true))
+            if (t != keepText) t.enabled = false;
+        if (keepText != null && keepText.transform.IsChildOf(b.transform))
+        {
+            var rt = keepText.rectTransform;
+            rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(1f, 0.32f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            keepText.alignment = TextAlignmentOptions.Center;
+            keepText.enableAutoSizing = true; keepText.fontSizeMin = 10; keepText.fontSizeMax = 22;
+        }
     }
 
     void OnDestroy()
@@ -1268,6 +1303,41 @@ public class MerchantUIController : MonoBehaviour
                     iconImg.preserveAspect = true;
                 }
                 iconImg.color = Color.white;
+            }
+
+            // [Desafio Trainee] Cartão da cirurgia com slot ilustrado por raridade
+            Sprite traineeSlot = TraineeUI.Get(TraineeUI.TierSlot(infusion.data.tier));
+            if (traineeSlot != null && iconImg != null)
+            {
+                if (iconImg.gameObject == iconObj)
+                {
+                    Transform ic = iconObj.transform.Find("TraineeIcon");
+                    Image icImg;
+                    if (ic == null)
+                    {
+                        var go = new GameObject("TraineeIcon", typeof(RectTransform), typeof(Image));
+                        var rt = (RectTransform)go.transform;
+                        rt.SetParent(iconObj.transform, false);
+                        rt.SetAsFirstSibling();
+                        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                        rt.offsetMin = new Vector2(10f, 10f); rt.offsetMax = new Vector2(-10f, -10f);
+                        icImg = go.GetComponent<Image>();
+                        icImg.raycastTarget = false;
+                    }
+                    else icImg = ic.GetComponent<Image>();
+                    icImg.sprite = infusion.data.icon;
+                    icImg.preserveAspect = true;
+                    icImg.enabled = infusion.data.icon != null;
+                    iconImg.sprite = traineeSlot;
+                    iconImg.preserveAspect = false;
+                }
+                else
+                {
+                    var bgImg = iconObj.GetComponent<Image>() ?? iconObj.AddComponent<Image>();
+                    bgImg.sprite = traineeSlot;
+                    bgImg.color = Color.white;
+                }
+                TraineeUI.Ensure<UIHoverAnim>(iconObj);
             }
 
             // Outline elegante colorido pelo tier

@@ -72,6 +72,7 @@ namespace Christina.UI
         protected virtual void Awake()
         {
             SetupSliderComponent();
+            TraineeRefresh();
         }
 
         protected virtual void OnEnable()
@@ -111,6 +112,28 @@ namespace Christina.UI
         {
             SetStateAndStartAnimation(valueToSetTo);
         }
+
+        // [Desafio Trainee] Artes do toggle (fundo + bolinha on/off)
+        private Image _tBg, _tHandle; private bool _tInit;
+        private void TraineeRefresh()
+        {
+            if (_slider == null) SetupSliderComponent();
+            if (_slider == null) return;
+            if (!_tInit)
+            {
+                _tInit = true;
+                var bgT = _slider.transform.Find("Background");
+                _tBg = bgT != null ? bgT.GetComponent<Image>() : null;
+                _tHandle = _slider.handleRect != null ? _slider.handleRect.GetComponent<Image>() : null;
+                if (_slider.fillRect != null && TraineeUI.Get("Menu/ToggleOnFundo") != null)
+                {
+                    var fill = _slider.fillRect.GetComponent<Image>();
+                    if (fill != null) fill.color = new Color(1f, 1f, 1f, 0f);
+                }
+            }
+            TraineeUI.Skin(_tBg, CurrentValue ? "Menu/ToggleOnFundo" : "Menu/ToggleOffFundo", false, 18f, false);
+            TraineeUI.Skin(_tHandle, CurrentValue ? "Menu/ToggleOnBolinha" : "Menu/ToggleOffBolinha", false, 18f, true);
+        }
         
         private void SetStateAndStartAnimation(bool state)
         {
@@ -119,6 +142,7 @@ namespace Christina.UI
 
             _previousValue = CurrentValue;
             CurrentValue = state;
+            TraineeRefresh();
 
             if (_previousValue != CurrentValue)
             {

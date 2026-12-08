@@ -315,6 +315,9 @@ public class InventorySlotUI : MonoBehaviour, IPointerEnterHandler, IPointerExit
             quantityText.enabled = false;
         }
 
+        // [Desafio Trainee] Slot ilustrado por raridade
+        SetTraineeSlot(itemData != null ? TraineeSlotKey(itemData.tier) : "Infusao/SlotVazio", 1f);
+
         // Borda com cor do Tier e Glow
         if (itemData != null)
         {
@@ -345,6 +348,7 @@ public class InventorySlotUI : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
             backgroundImage.color = new Color(0.06f, 0.06f, 0.08f, 0.8f);
             borderImage.color = new Color(0.2f, 0.2f, 0.25f, 0.3f);
+            SetTraineeSlot("Infusao/SlotVazio", 0.45f);
             iconImage.enabled = false;
             quantityText.enabled = false;
             if (lockText != null) lockText.enabled = true;
@@ -379,10 +383,44 @@ public class InventorySlotUI : MonoBehaviour, IPointerEnterHandler, IPointerExit
         iconImage.enabled = false;
         quantityText.enabled = false;
         borderImage.color = SLOT_EMPTY_BORDER;
+        SetTraineeSlot("Infusao/SlotVazio", 1f);
         if (lockText != null) lockText.enabled = false;
         if (glowImage != null) glowImage.enabled = false;
         if (selectionBadgeText != null) selectionBadgeText.enabled = false;
         if (synergyBadgeText != null) synergyBadgeText.enabled = false;
+    }
+
+    // === [Desafio Trainee] Camada ilustrada do slot (acima do fundo, abaixo do ícone) ===
+    private Image traineeSlotImg;
+
+    private static string TraineeSlotKey(ItemTier tier)
+    {
+        switch (tier)
+        {
+            case ItemTier.Uncommon:  return "Infusao/SlotIncomum";
+            case ItemTier.Rare:      return "Infusao/SlotRaro";
+            case ItemTier.Legendary: return "Infusao/SlotLendario";
+            default:                 return "Infusao/SlotComum";
+        }
+    }
+
+    private void SetTraineeSlot(string key, float alpha)
+    {
+        if (traineeSlotImg == null)
+        {
+            traineeSlotImg = TraineeUI.AddLayer(transform, key, false, 18f, true, Vector2.zero);
+            if (traineeSlotImg == null) return;
+            // Fica acima do fundo/borda/brilho antigos e logo abaixo do ícone do item
+            if (iconImage != null && iconImage.transform.parent == transform)
+            {
+                traineeSlotImg.transform.SetSiblingIndex(iconImage.transform.GetSiblingIndex());
+                if (traineeSlotImg.transform.GetSiblingIndex() > iconImage.transform.GetSiblingIndex())
+                    iconImage.transform.SetSiblingIndex(traineeSlotImg.transform.GetSiblingIndex());
+            }
+        }
+        var sp = TraineeUI.Get(key);
+        if (sp != null) traineeSlotImg.sprite = sp;
+        traineeSlotImg.color = new Color(1f, 1f, 1f, alpha);
     }
 
     // === Hover Events para Tooltip ===

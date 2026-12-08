@@ -138,6 +138,11 @@ public class InfusionUI : MonoBehaviour
         if (btnReciclar != null) btnReciclar.onClick.AddListener(OnBtnReciclarClicked);
 
         // Prepara botÃƒÂµes com animaÃƒÂ§ÃƒÂ£o de hover e presenÃƒÂ§a visual
+        // [Desafio Trainee] Botões com identidade própria (Fundir 4 estados / Reciclar / Fechar)
+        TraineeUI.SkinButton(btnInfundir, "Infusao/BotaoNormal", "Infusao/BotaoInfundindo", "Infusao/BotaoPressed", "Infusao/BotaoDisabled", true, 10f, false);
+        TraineeUI.SkinButton(btnReciclar, "HUD/BotaoUniversal", null, null, null, true, 10f, false);
+        if (TraineeUI.SkinButton(btnFechar, "Infusao/XFechar", null, null, null, false, 10f, false))
+            foreach (var t in btnFechar.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true)) t.enabled = false;
         SetupPremiumButton(btnInfundir, 1.04f);
         SetupPremiumButton(btnReciclar, 1.04f);
         SetupPremiumButton(btnFechar, 1.12f);
@@ -198,6 +203,8 @@ public class InfusionUI : MonoBehaviour
         if (panelBgImage == null) panelBgImage = painelUpgrades.AddComponent<Image>();
         panelBgImage.color = PANEL_BG;
         panelBgImage.raycastTarget = true;
+        traineePanel = TraineeUI.Skin(panelBgImage, "Infusao/Bancada", true, 24f);
+        TraineeUI.Ensure<UIPopIn>(painelUpgrades);
 
         // Drop Shadow para efeito de profundidade suspensa
         Shadow shadow = painelUpgrades.GetComponent<Shadow>();
@@ -265,6 +272,16 @@ public class InfusionUI : MonoBehaviour
             biImg.raycastTarget = false;
             biImg.type = Image.Type.Sliced;
             biImg.fillCenter = false;
+        }
+
+        // [Desafio Trainee] A moldura ilustrada substitui as bordas/brilho procedurais
+        if (traineePanel)
+        {
+            foreach (var n in new[] { "PanelBorder_Infusion", "PanelBorderInner_Infusion", "GlassHighlight_Infusion" })
+            {
+                var tr = painelUpgrades.transform.Find(n);
+                if (tr != null) { var im = tr.GetComponent<Image>(); if (im != null) im.enabled = false; }
+            }
         }
 
         // === Cantos Decorativos Sci-Fi (Corners) ===
@@ -563,7 +580,7 @@ public class InfusionUI : MonoBehaviour
         if (itemIds.Count == 0) return;
 
         ItemData firstData = ItemDatabase.Instance.GetItemData(itemIds[0]);
-        if (firstData != null) currentTierColor = firstData.GetTierColor();
+        if (firstData != null) { currentTierColor = firstData.GetTierColor(); traineeTierKey = TraineeTierKey(firstData.tier); }
 
         int count = itemIds.Count;
         float centerLeftX = -320f;
@@ -581,6 +598,7 @@ public class InfusionUI : MonoBehaviour
                 cbRt.sizeDelta = new UnityEngine.Vector2(cardW, 160f);
             }
             cardBgImage.color = new UnityEngine.Color(currentTierColor.r * 0.40f + 0.06f, currentTierColor.g * 0.40f + 0.06f, currentTierColor.b * 0.40f + 0.08f, 0.98f);
+            TraineeUI.Skin(cardBgImage, traineeTierKey);
         }
 
         if (tierGlowImage != null)
@@ -756,6 +774,8 @@ public class InfusionUI : MonoBehaviour
             if (cardBgImage != null)
             {
                 cardBgImage.color = new Color(0.25f, 0.20f, 0.05f, 0.98f);
+                // [Desafio Trainee] Indicador de Sinergia: slot épico pulsando
+                if (TraineeUI.Skin(cardBgImage, "Infusao/SlotEpico")) TraineeUI.Pulse(cardBgImage.gameObject, 0.04f, 4f).enabled = true;
                 Outline cardOutline = cardBgImage.GetComponent<Outline>();
                 if (cardOutline != null)
                 {
@@ -848,6 +868,7 @@ public class InfusionUI : MonoBehaviour
         if (data == null) return;
 
         currentTierColor = data.GetTierColor();
+        traineeTierKey = TraineeTierKey(data.tier);
 
         // Configuração do Ícone (Sem alterar a cor da imagem) e Glow por Tier
         if (itemIcon != null) 
@@ -1035,6 +1056,7 @@ public class InfusionUI : MonoBehaviour
         {
             cardBgImage.color = CARD_SLOT_BG;
             Outline cardOutline = cardBgImage.GetComponent<Outline>();
+            if (TraineeUI.Skin(cardBgImage, "Infusao/SlotVazio")) { var pl = cardBgImage.GetComponent<UIPulse>(); if (pl != null) pl.enabled = false; }
             if (cardOutline != null)
             {
                 cardOutline.effectColor = new Color(0.4f, 0.6f, 1f, 0.5f);
@@ -1265,6 +1287,20 @@ public class InfusionUI : MonoBehaviour
     // ==========================================
     // ANIMAÃƒâ€¡Ãƒâ€¢ES E INTERAÃƒâ€¡Ãƒâ€¢ES VISUAIS
     // ==========================================
+
+    // [Desafio Trainee]
+    private bool traineePanel;
+    private string traineeTierKey = "Infusao/SlotComum";
+    private static string TraineeTierKey(ItemTier t)
+    {
+        switch (t)
+        {
+            case ItemTier.Uncommon:  return "Infusao/SlotIncomum";
+            case ItemTier.Rare:      return "Infusao/SlotRaro";
+            case ItemTier.Legendary: return "Infusao/SlotLendario";
+            default:                 return "Infusao/SlotComum";
+        }
+    }
 
     private void SetupPremiumButton(Button btn, float hoverScale = 1.08f)
     {

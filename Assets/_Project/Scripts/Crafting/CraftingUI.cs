@@ -1440,6 +1440,8 @@ public class CraftingUI : MonoBehaviour
 
 
 
+    private bool traineeMesa; // [Desafio Trainee]
+
     private void CreateCraftingUI()
 
     {
@@ -1515,6 +1517,9 @@ public class CraftingUI : MonoBehaviour
         Image mainPanelBg = panelObject.AddComponent<Image>();
 
         mainPanelBg.color = panelBg;
+        // [Desafio Trainee] Moldura da Mesa de Trabalho + entrada animada
+        traineeMesa = TraineeUI.Skin(mainPanelBg, "Mesa/MesaTrabalho", true, 26f);
+        TraineeUI.Ensure<UIPopIn>(panelObject);
 
         mainPanelBg.raycastTarget = false;
 
@@ -1549,6 +1554,7 @@ public class CraftingUI : MonoBehaviour
         Image glassHighlightImg = glassHighlightObj.AddComponent<Image>();
 
         glassHighlightImg.color = new Color(1f, 1f, 1f, 0.12f);
+        if (traineeMesa) glassHighlightImg.enabled = false;
 
         glassHighlightImg.raycastTarget = false;
 
@@ -1645,6 +1651,8 @@ public class CraftingUI : MonoBehaviour
             Image tabImage = tabObject.AddComponent<Image>();
 
             tabImage.color = sectionBg;
+            TraineeUI.Skin(tabImage, "Mesa/AbaMesa", true, 8f, false, true);
+            TraineeUI.Ensure<UIHoverAnim>(tabObject);
 
             viewTabImages.Add(tabImage);
 
@@ -1769,6 +1777,8 @@ public class CraftingUI : MonoBehaviour
         Image bg = previewPanelObject.AddComponent<Image>();
 
         bg.color = panelBg;
+        // [Desafio Trainee] Visão do Robô (Eptinho)
+        bool traineeRobo = TraineeUI.Skin(bg, "Mesa/VisaoRobo", true, 22f);
 
         bg.raycastTarget = false;
 
@@ -1825,6 +1835,7 @@ public class CraftingUI : MonoBehaviour
         Image bImg = borderObj.AddComponent<Image>();
 
         bImg.color = panelBorder;
+        if (traineeRobo) bImg.enabled = false;
 
         bImg.type = Image.Type.Sliced;
 
@@ -1881,6 +1892,7 @@ public class CraftingUI : MonoBehaviour
         Image img = borderObj.AddComponent<Image>();
 
         img.color = panelBorder;
+        if (traineeMesa) img.enabled = false;
 
         img.type = Image.Type.Sliced;
 
@@ -2015,6 +2027,7 @@ public class CraftingUI : MonoBehaviour
         rtPlayer.anchoredPosition = new Vector2(0f, 0f);
 
         Image imgPlayer = tabPlayer.AddComponent<Image>();
+        TraineeUI.Skin(imgPlayer, "Mesa/AbaMesa", true, 8f, false, true); TraineeUI.Ensure<UIHoverAnim>(tabPlayer);
 
         playerTabImage = imgPlayer;
 
@@ -2067,6 +2080,7 @@ public class CraftingUI : MonoBehaviour
         rtBase.anchoredPosition = new Vector2(0f, 0f);
 
         Image imgBase = tabBase2.AddComponent<Image>();
+        TraineeUI.Skin(imgBase, "Mesa/AbaMesa", true, 8f, false, true); TraineeUI.Ensure<UIHoverAnim>(tabBase2);
 
         baseTabImage = imgBase;
 
@@ -2119,6 +2133,7 @@ public class CraftingUI : MonoBehaviour
         rtWeapons.anchoredPosition = new Vector2(0f, 0f);
 
         Image imgWeapons = tabWeapons.AddComponent<Image>();
+        TraineeUI.Skin(imgWeapons, "Mesa/AbaMesa", true, 8f, false, true); TraineeUI.Ensure<UIHoverAnim>(tabWeapons);
 
         weaponsTabImage = imgWeapons;
 
@@ -2507,6 +2522,8 @@ public class CraftingUI : MonoBehaviour
         Image btnBg = btnObj.AddComponent<Image>();
 
         btnBg.color = BTN_CRAFT_DISABLED;
+        TraineeUI.Skin(btnBg, "HUD/BotaoUniversal", true, 10f, false, true);
+        TraineeUI.Ensure<UIHoverAnim>(btnObj);
 
         btnBg.raycastTarget = true;
 
@@ -3071,6 +3088,8 @@ public class CraftingUI : MonoBehaviour
         TextMeshProUGUI x = xObj.AddComponent<TextMeshProUGUI>();
 
         x.text = "X";
+        // [Desafio Trainee] X de fechar ilustrado
+        if (TraineeUI.Skin(bg, "Infusao/XFechar", false, 10f, true)) x.enabled = false;
 
         x.fontSize = 18f; 
 

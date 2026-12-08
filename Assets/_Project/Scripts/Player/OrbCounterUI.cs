@@ -175,6 +175,10 @@ public class OrbCounterUI : MonoBehaviour
         bordImg.fillCenter  = false;
         bordGO(bordImg).transform.SetAsFirstSibling();
 
+        // [Desafio Trainee] Moldura do Contador de Essências (o orb continua pulsando por cima)
+        if (TraineeUI.Skin(bgImg, "HUD/ContadorEssencias"))
+            bordImg.enabled = false;
+
         // ── Pivot central do orb (esquerda do painel) ──
         float orbCenterX = (panelHeight / 2f); // centro do orb = metade da altura do painel
         GameObject orbPivot = new GameObject("OrbPivot");

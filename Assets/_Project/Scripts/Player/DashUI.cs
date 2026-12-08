@@ -226,7 +226,13 @@ public class DashUI : MonoBehaviour
 
             slot.fillImage.fillAmount = progress;
 
-            if (isReady)
+            if (traineeSkin)
+            {
+                // Pronto: brilho pulsante; Recarregando: azul apagado enchendo
+                slot.fillImage.color = isReady ? Color.white : new Color(0.55f, 0.65f, 0.85f, 0.8f);
+                slot.borderImage.color = isReady ? Color.white * (0.85f + Mathf.PingPong(Time.unscaledTime * 2f, 0.3f)) : new Color(0.6f, 0.6f, 0.7f, 0.7f);
+            }
+            else if (isReady)
             {
                 slot.fillImage.color = readyColor;
                 slot.borderImage.color = readyColor * (0.85f + Mathf.PingPong(Time.time * 2f, 0.15f));
@@ -298,6 +304,8 @@ public class DashUI : MonoBehaviour
         }
     }
 
+    private bool traineeSkin;
+
     private void RebuildBarSlots(int count)
     {
         foreach (var slot in barSlots)
@@ -349,6 +357,22 @@ public class DashUI : MonoBehaviour
             fill.color = readyColor;
             fill.fillAmount = 1f;
 
+            // [Desafio Trainee] Skin das cargas de Dash (moldura / vazio / enchendo)
+            if (TraineeUI.Skin(fill, "HUD/DashEnchendo"))
+            {
+                traineeSkin = true;
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+                TraineeUI.Skin(bg, "HUD/DashVazio");
+                bg.color = new Color(1f, 1f, 1f, 0.85f);
+                var frame = TraineeUI.AddLayer(slotObj.transform, "HUD/DashMoldura", false, 18f, false, new Vector2(2f, 2f));
+                if (frame != null) { border.color = new Color(0f, 0f, 0f, 0f); border = frame; }
+                bgRect.offsetMin = fillRect.offsetMin = new Vector2(3, 3);
+                bgRect.offsetMax = fillRect.offsetMax = new Vector2(-3, -3);
+                le.minHeight = 16f;
+            }
+
             barSlots.Add(new BarSlotUI
             {
                 rootObj = slotObj,
@@ -392,6 +416,7 @@ public class DashUI : MonoBehaviour
         taBg.sprite = pixelSprite;
         taBg.color = new Color(0.04f, 0.08f, 0.12f, 0.88f);
         taBg.raycastTarget = false;
+        TraineeUI.Skin(taBg, "HUD/BotaoUniversal", true, 10f);
 
         Outline taOutline = telegraphAlertObj.AddComponent<Outline>();
         taOutline.effectColor = new Color(1f, 0.85f, 0.1f, 0.85f);
@@ -431,6 +456,8 @@ public class DashUI : MonoBehaviour
         pbBg.sprite = pixelSprite;
         pbBg.color = new Color(0.03f, 0.06f, 0.10f, 0.94f);
         pbBg.raycastTarget = false;
+        // [Desafio Trainee] Feedback de Sobrecarga (esquiva perfeita) com o botão universal
+        TraineeUI.Skin(pbBg, "HUD/BotaoUniversal", true, 14f);
 
         Outline pbOutline = perfectDodgeBannerObj.AddComponent<Outline>();
         pbOutline.effectColor = new Color(1.0f, 0.84f, 0.2f, 0.95f);
@@ -480,6 +507,7 @@ public class DashUI : MonoBehaviour
         panelBgImage = panelObj.AddComponent<Image>();
         panelBgImage.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.zero);
         panelBgImage.color = new Color(0.04f, 0.07f, 0.10f, 0.90f);
+        TraineeUI.Skin(panelBgImage, "HUD/DashFundo");
 
         // Texto do Cabeçalho
         GameObject textObj = new GameObject("DashStatusText");
@@ -536,6 +564,7 @@ public class DashUI : MonoBehaviour
         overchargeBorderImage.sprite = pixelSprite;
         overchargeBorderImage.color = new Color(0.25f, 0.35f, 0.45f, 0.5f);
 
+
         GameObject ocBgObj = new GameObject("OverchargeBg");
         ocBgObj.transform.SetParent(overchargeObj.transform, false);
         RectTransform ocBgRect = ocBgObj.AddComponent<RectTransform>();
@@ -577,6 +606,10 @@ public class DashUI : MonoBehaviour
         overchargeLabelText.alignment = TextAlignmentOptions.Center;
         overchargeLabelText.color = Color.white;
         overchargeLabelText.text = "<color=#556677>SOBRECARGA</color>";
+
+        // [Desafio Trainee] Moldura da Sobrecarga por cima do preenchimento (pulsa quando ativa)
+        var ocFrame = TraineeUI.AddLayer(overchargeObj.transform, "HUD/DashMoldura", false, 18f, false, new Vector2(2f, 2f));
+        if (ocFrame != null) { overchargeBorderImage.color = new Color(0f, 0f, 0f, 0f); overchargeBorderImage = ocFrame; overchargeLabelText.transform.SetAsLastSibling(); }
 
         int initialDashes = (dashScript != null) ? Mathf.Max(1, dashScript.MaxDashes) : 2;
         RebuildBarSlots(initialDashes);

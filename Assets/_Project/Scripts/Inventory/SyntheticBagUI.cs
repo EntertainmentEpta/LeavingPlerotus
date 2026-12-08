@@ -391,9 +391,21 @@ public class SyntheticBagUI : MonoBehaviour
             float max2RowsHeight = 2f * (slotSize + slotSpacing) + slotSpacing;
             RectTransform panelRect = panelObject.GetComponent<RectTransform>();
             if (panelRect != null)
+            {
                 panelRect.sizeDelta = new Vector2(w + 44f, max2RowsHeight + 64f);
+                if (TraineeOn)
+                {
+                    // Largura igual à da grade do inventário; topo logo abaixo dela
+                    panelRect.sizeDelta = new Vector2(708f, max2RowsHeight + 64f);
+                    bagPanelPosition = new Vector3(125f, -155f - panelRect.sizeDelta.y / 2f, 0f);
+                    panelRect.anchoredPosition3D = bagPanelPosition;
+                    lastBagPanelPosition = bagPanelPosition;
+                }
+            }
         }
     }
+
+    static bool TraineeOn => TraineeUI.Get("Inventario/BolsaSintetica") != null;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Construção da UI
@@ -481,6 +493,13 @@ public class SyntheticBagUI : MonoBehaviour
         panelRect.anchorMin       = new Vector2(1f, 0f); // Canto inferior direito
         panelRect.anchorMax       = new Vector2(1f, 0f);
         panelRect.pivot           = new Vector2(1f, 0f);
+        // [Desafio Trainee] Bolsa Sintética abaixo da grade do inventário (img's/d4)
+        if (TraineeOn)
+        {
+            columns = 6; slotSize = 92f; slotSpacing = 20f; bagScale = 1f;
+            panelRect.anchorMin = panelRect.anchorMax = panelRect.pivot = new Vector2(0.5f, 0.5f);
+            bagPanelPosition = new Vector3(125f, -300f, 0f);
+        }
         panelRect.anchoredPosition3D = bagPanelPosition;
         panelRect.localScale = new Vector3(bagScale, bagScale, 1f);
 
@@ -526,6 +545,14 @@ public class SyntheticBagUI : MonoBehaviour
         Image borderImg = borderObj.AddComponent<Image>();
         borderImg.color         = PANEL_BORDER;
         borderImg.raycastTarget = false;
+
+        // [Desafio Trainee] Painel da Bolsa Sintética + entrada animada
+        if (TraineeUI.Skin(panelBg, "Inventario/BolsaSintetica", true, 18f))
+        {
+            borderImg.enabled = false;
+            glassHighlightImg.enabled = false;
+        }
+        TraineeUI.Ensure<UIPopIn>(panelObject);
 
         // === Header ===
         GameObject headerObj = new GameObject("BagHeader");

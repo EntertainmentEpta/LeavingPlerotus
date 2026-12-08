@@ -68,6 +68,45 @@ public class OptionsMenuManager : MonoBehaviour
 
         // Garante que o menu sempre comece mostrando a aba Geral
         MostrarAbaGeral();
+
+        SkinTraineeOptions();
+    }
+
+    /// <summary>[Desafio Trainee] Menu de Opções: tela de fundo, abas, botões e sliders de volume.</summary>
+    private void SkinTraineeOptions()
+    {
+        // Fundo (somente se este objeto for o próprio painel)
+        var ownImg = GetComponent<Image>();
+        if (ownImg != null && TraineeUI.Skin(ownImg, "Menu/TelaFundo", true, 26f))
+            TraineeUI.Ensure<UIPopIn>(gameObject);
+
+        // Sliders de volume (trilha + bolinha)
+        foreach (var s in new[] { masterSlider, sfxSlider, bgmSlider })
+        {
+            if (s == null) continue;
+            var bgT = s.transform.Find("Background");
+            if (bgT != null) TraineeUI.Skin(bgT.GetComponent<Image>(), "Menu/SliderTrilha");
+            if (s.fillRect != null)
+            {
+                var fill = s.fillRect.GetComponent<Image>();
+                if (TraineeUI.Skin(fill, "Menu/SliderTrilha")) fill.color = TraineeUI.Azul;
+            }
+            if (s.handleRect != null)
+            {
+                TraineeUI.Skin(s.handleRect.GetComponent<Image>(), "Menu/SliderBolinha", false, 18f, true);
+                TraineeUI.Ensure<UIHoverAnim>(s.handleRect.gameObject).hoverScale = 1.2f;
+            }
+        }
+
+        // Botões: abas (Geral / Controles / Gráficos) e botões comuns
+        foreach (var b in GetComponentsInChildren<Button>(true))
+        {
+            if (b == null || b.GetComponent<Slider>() != null) continue;
+            string n = b.name.ToLowerInvariant();
+            bool isTab = n.Contains("aba") || n.Contains("tab") || n.Contains("geral") || n.Contains("controle") || n.Contains("grafico") || n.Contains("gráfico");
+            if (isTab) TraineeUI.SkinButton(b, "Menu/AbaConfig", "Menu/AbaConfigHover", "Menu/AbaConfigHover", null, true, 12f);
+            else TraineeUI.SkinButton(b, "Menu/BotaoMenuNormal", "Menu/BotaoMenuHover", "Menu/BotaoMenuHover", null, true, 12f);
+        }
     }
 
     void OnEnable()

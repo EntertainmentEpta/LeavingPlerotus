@@ -268,6 +268,9 @@ public class EptinhoMenuController : MonoBehaviour
 
         // Panel principal expandido (1200x820)
         panelObj = CreatePanel(canvasObj.transform, "OraclePanel", new Vector2(1200f, 820f), PANEL_BG);
+        // [Desafio Trainee] Kit modular aplicado ao Oráculo (sem arte própria entregue)
+        TraineeUI.Skin(panelObj.GetComponent<Image>(), "Menu/TelaFundo", true, 26f);
+        TraineeUI.Ensure<UIPopIn>(panelObj);
         RectTransform panelRect = panelObj.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);

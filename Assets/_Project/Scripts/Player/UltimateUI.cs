@@ -131,6 +131,17 @@ public class UltimateUI : MonoBehaviour
             else targetFill.color = new Color(0.55f, 0.14f, 0.12f, 0.92f);
         }
 
+        // [Desafio Trainee] Hexágono enche de baixo para cima e pulsa quando pronta/ativa
+        if (traineeHexReady != null)
+        {
+            traineeHexReady.fillAmount = (isReady || isActive) ? 1f : progress;
+            if (traineeHexPulse != null)
+            {
+                traineeHexPulse.enabled = isReady || isActive;
+                traineeHexPulse.speed = isActive ? 9f : 3.5f;
+            }
+        }
+
         // 2. Atualizar Texto do Countdown (Alto Contraste + Legibilidade Cristalina)
         TextMeshProUGUI targetText = countdownText != null ? countdownText : autoText;
         if (targetText != null)
@@ -269,5 +280,39 @@ public class UltimateUI : MonoBehaviour
                           ?? Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF")
                           ?? TMP_Settings.defaultFontAsset;
         if (font != null) autoText.font = font;
+
+        // [Desafio Trainee] Moldura universal + ícone hexagonal da Ultimate (carregando → pronta)
+        TraineeUI.Skin(autoBorderImage, "HUD/BotaoUniversal", true, 12f, false, true);
+        if (TraineeUI.Get("HUD/UltCarregando") != null)
+        {
+            var hex = new GameObject("UltHex", typeof(RectTransform), typeof(Image));
+            var hrt = (RectTransform)hex.transform;
+            hrt.SetParent(panelObj.transform, false);
+            hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0.5f);
+            hrt.pivot = new Vector2(1f, 0.5f);
+            hrt.anchoredPosition = new Vector2(-6f, 0f);
+            hrt.sizeDelta = new Vector2(96f, 96f);
+            var baseImg = hex.GetComponent<Image>();
+            baseImg.raycastTarget = false;
+            TraineeUI.Skin(baseImg, "HUD/UltCarregando", false, 18f, true);
+
+            var ready = new GameObject("UltHexReady", typeof(RectTransform), typeof(Image));
+            var rrt = (RectTransform)ready.transform;
+            rrt.SetParent(hrt, false);
+            rrt.anchorMin = Vector2.zero; rrt.anchorMax = Vector2.one;
+            rrt.offsetMin = rrt.offsetMax = Vector2.zero;
+            traineeHexReady = ready.GetComponent<Image>();
+            traineeHexReady.raycastTarget = false;
+            TraineeUI.Skin(traineeHexReady, "HUD/UltPronta", false, 18f, true);
+            traineeHexReady.type = Image.Type.Filled;
+            traineeHexReady.fillMethod = Image.FillMethod.Vertical;
+            traineeHexReady.fillOrigin = (int)Image.OriginVertical.Bottom;
+            traineeHexReady.fillAmount = 0f;
+            traineeHexPulse = TraineeUI.Pulse(hex, 0.08f, 3f);
+            traineeHexPulse.enabled = false;
+        }
     }
+
+    private Image traineeHexReady;
+    private UIPulse traineeHexPulse;
 }
