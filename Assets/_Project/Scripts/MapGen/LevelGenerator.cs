@@ -46,6 +46,12 @@ public class LevelGenerator : MonoBehaviour
                 barrierPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Enviroment/Map/New map/BossRoom/Barreira.prefab");
 #endif
         }
+#if UNITY_EDITOR
+        if (antiVoidTilePrefab == null)
+        {
+            antiVoidTilePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Enviroment/Map/KitModular_6x6/FBX/Tile_00_Paredao_Cheio.fbx");
+        }
+#endif
     }
 
     void Start()
@@ -187,6 +193,22 @@ public class LevelGenerator : MonoBehaviour
     [Range(1f, 6f)]
     public float dungeonDitherDotSize = 3.0f;
 
+    [Header("Kit Modular 6x6 — Mundo Contínuo & Anti-Void Global")]
+    [Tooltip("Quando ativado, preenche automaticamente todas as células vazias ao redor do andar inteiro com Tile_00_Paredao_Cheio (zero sobreposição entre salas e zero void).")]
+    public bool useGlobalAntiVoid6x6 = false;
+    [Tooltip("Prefab/FBX do bloco fechado 6x6 usado no preenchimento anti-void global (Tile_00_Paredao_Cheio).")]
+    public GameObject antiVoidTilePrefab;
+    [Tooltip("Tamanho em metros de cada célula do grid modular (padrão 6m).")]
+    public float antiVoidTileSize = 6.0f;
+    [Tooltip("Quantos anéis de Tile_00_Paredao_Cheio cercam todo o andar (3 anéis = 18 metros anti-void).")]
+    [Range(1, 5)] public int antiVoidRings = 3;
+    [Tooltip("Prioriza expandir o mapa continuamente para a Direita (+X) e Cima/Frente (+Z), evitando que o mapa fique voltando pra trás.")]
+    public bool preferForwardRightFlow = false;
+    [Tooltip("Quando Fluxo Direcional está ativo, evita expandir para a Esquerda (-X) sempre que houver outra saída disponível.")]
+    public bool blockWestwardBacktrack = true;
+
+    private GameObject globalAntiVoidContainer;
+
     // =========================================================
     // ESTADO INTERNO
     // =========================================================
@@ -245,6 +267,12 @@ public class LevelGenerator : MonoBehaviour
         {
             Destroy(startRoomInstance);
             startRoomInstance = null;
+        }
+
+        if (globalAntiVoidContainer != null)
+        {
+            Destroy(globalAntiVoidContainer);
+            globalAntiVoidContainer = null;
         }
 
         // Destroi salas antigas da geração anterior se existirem na cena
@@ -400,6 +428,7 @@ public class LevelGenerator : MonoBehaviour
         TrySpawnScripturePageInDungeon();
 
         EnsureSafeRoomExitUnobstructed();
+        if (useGlobalAntiVoid6x6) GenerateGlobalAntiVoid6x6();
         BakeGlobalNavMesh();
 
         if (GameManager.instance != null)
@@ -444,10 +473,9 @@ public class LevelGenerator : MonoBehaviour
 
         while (roomCount < targetCombatRooms && openOutputs.Count > 0)
         {
-            // Pega uma saída aleatória da fila
-            int idx = mapRng.Next(0, openOutputs.Count);
-            ConnectionPoint currentOutput = openOutputs[idx];
-            openOutputs.RemoveAt(idx);
+            // Pega a próxima saída (direcional +X/+Z quando preferForwardRightFlow estiver ativo, ou aleatória padrão)
+            ConnectionPoint currentOutput = PickNextOpenOutput();
+            if (currentOutput == null) break;
 
             if (currentOutput.isOccupied) continue;
             currentOutput.isOccupied = true;
@@ -821,6 +849,7 @@ public class LevelGenerator : MonoBehaviour
         TrySpawnScripturePageInDungeon();
 
         EnsureSafeRoomExitUnobstructed();
+        if (useGlobalAntiVoid6x6) GenerateGlobalAntiVoid6x6();
         BakeGlobalNavMesh();
 
         if (BarrierCounterUI.Instance != null)
@@ -1940,6 +1969,169 @@ public class LevelGenerator : MonoBehaviour
             T tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
         }
         return copy;
+    }
+
+    // =========================================================
+    // KIT MODULAR 6x6 — FLUXO DIRECIONAL E ANTI-VOID GLOBAL
+    // =========================================================
+
+    private ConnectionPoint PickNextOpenOutput()
+    {
+        if (openOutputs == null || openOutputs.Count == 0) return null;
+
+        if (!preferForwardRightFlow)
+        {
+            int rndIdx = mapRng.Next(0, openOutputs.Count);
+            ConnectionPoint picked = openOutputs[rndIdx];
+            openOutputs.RemoveAt(rndIdx);
+            return picked;
+        }
+
+        // Filtra saídas que apontam para trás (-X) se houver qualquer outra opção válida
+        List<int> candidates = new List<int>();
+        for (int i = 0; i < openOutputs.Count; i++)
+        {
+            ConnectionPoint cp = openOutputs[i];
+            if (cp == null) continue;
+            if (blockWestwardBacktrack && Vector3.Dot(cp.transform.forward, Vector3.right) < -0.5f)
+                continue;
+            candidates.Add(i);
+        }
+
+        if (candidates.Count == 0)
+        {
+            for (int i = 0; i < openOutputs.Count; i++)
+                if (openOutputs[i] != null) candidates.Add(i);
+        }
+
+        if (candidates.Count == 0)
+        {
+            openOutputs.Clear();
+            return null;
+        }
+
+        // Pontuação direcional: +X (Direita) > +Z (Cima/Frente) > -Z (Baixo) > -X (Esquerda),
+        // com leve bônus para saídas na fronteira mais avançada + ruído determinístico da seed
+        int bestIdx = candidates[0];
+        float bestScore = float.NegativeInfinity;
+        Vector3 origin = startRoomInstance != null ? startRoomInstance.transform.position : Vector3.zero;
+
+        foreach (int idx in candidates)
+        {
+            ConnectionPoint cp = openOutputs[idx];
+            Vector3 fwd = cp.transform.forward;
+            Vector3 rel = cp.transform.position - origin;
+
+            float dirScore = Vector3.Dot(fwd, Vector3.right) * 1.35f
+                           + Vector3.Dot(fwd, Vector3.forward) * 0.90f;
+            float frontierBonus = (rel.x * 0.025f) + (rel.z * 0.015f);
+            float jitter = (float)(mapRng.NextDouble() * 0.65);
+
+            float total = dirScore + frontierBonus + jitter;
+            if (total > bestScore)
+            {
+                bestScore = total;
+                bestIdx = idx;
+            }
+        }
+
+        ConnectionPoint chosen = openOutputs[bestIdx];
+        openOutputs.RemoveAt(bestIdx);
+        return chosen;
+    }
+
+    /// <summary>
+    /// Preenche todas as células vazias do grid 6x6 ao redor do andar inteiro gerado
+    /// usando Tile_00_Paredao_Cheio, formando um terreno contínuo sem void e sem sobreposição entre salas.
+    /// </summary>
+    private void GenerateGlobalAntiVoid6x6()
+    {
+        if (antiVoidTilePrefab == null)
+        {
+            Debug.LogWarning("[LevelGenerator] useGlobalAntiVoid6x6 ativo, mas antiVoidTilePrefab não está atribuído!");
+            return;
+        }
+
+        if (globalAntiVoidContainer != null)
+            Destroy(globalAntiVoidContainer);
+
+        float cellSize = Mathf.Max(1f, antiVoidTileSize);
+        Vector3 gridOrigin = startRoomInstance != null ? startRoomInstance.transform.position : Vector3.zero;
+        gridOrigin.y = roomFloorY;
+
+        HashSet<Vector2Int> occupied = new HashSet<Vector2Int>();
+
+        // 1) Registra todas as células exatas de qualquer sala modular que tenha container "Tiles"
+        List<GameObject> allRooms = new List<GameObject>();
+        if (startRoomInstance != null) allRooms.Add(startRoomInstance);
+        for (int i = 0; i < placedRoomBounds.Count; i++)
+        {
+            if (placedRoomBounds[i].room != null && !allRooms.Contains(placedRoomBounds[i].room))
+                allRooms.Add(placedRoomBounds[i].room);
+        }
+
+        foreach (GameObject room in allRooms)
+        {
+            if (room == null) continue;
+            Transform tilesChild = room.transform.Find("Tiles");
+            if (tilesChild != null && tilesChild.childCount > 0)
+            {
+                for (int t = 0; t < tilesChild.childCount; t++)
+                {
+                    Vector3 wp = tilesChild.GetChild(t).position;
+                    int gx = Mathf.RoundToInt((wp.x - gridOrigin.x) / cellSize);
+                    int gz = Mathf.RoundToInt((wp.z - gridOrigin.z) / cellSize);
+                    occupied.Add(new Vector2Int(gx, gz));
+                }
+            }
+            else
+            {
+                // Fallback seguro para salas legadas ou sem pasta "Tiles": cobre todo o Bounds horizontal
+                Bounds b = GetRoomBounds(room);
+                int minX = Mathf.FloorToInt((b.min.x - gridOrigin.x) / cellSize);
+                int maxX = Mathf.CeilToInt((b.max.x - gridOrigin.x) / cellSize);
+                int minZ = Mathf.FloorToInt((b.min.z - gridOrigin.z) / cellSize);
+                int maxZ = Mathf.CeilToInt((b.max.z - gridOrigin.z) / cellSize);
+                for (int gx = minX; gx <= maxX; gx++)
+                    for (int gz = minZ; gz <= maxZ; gz++)
+                        occupied.Add(new Vector2Int(gx, gz));
+            }
+        }
+
+        if (occupied.Count == 0) return;
+
+        // 2) Expande `antiVoidRings` anéis ao redor do conjunto inteiro de salas (zero sobreposição!)
+        HashSet<Vector2Int> antiVoidCells = new HashSet<Vector2Int>();
+        int rings = Mathf.Clamp(antiVoidRings, 1, 5);
+        foreach (var c in occupied)
+        {
+            for (int dx = -rings; dx <= rings; dx++)
+            {
+                for (int dz = -rings; dz <= rings; dz++)
+                {
+                    var cand = new Vector2Int(c.x + dx, c.y + dz);
+                    if (!occupied.Contains(cand))
+                        antiVoidCells.Add(cand);
+                }
+            }
+        }
+
+        globalAntiVoidContainer = new GameObject("Global_AntiVoid_6x6");
+        globalAntiVoidContainer.transform.position = gridOrigin;
+
+        foreach (var c in antiVoidCells)
+        {
+            Vector3 pos = gridOrigin + new Vector3(c.x * cellSize, 0f, c.y * cellSize);
+            GameObject tile = Instantiate(antiVoidTilePrefab, pos, Quaternion.identity, globalAntiVoidContainer.transform);
+            tile.name = $"AV_{c.x}_{c.y}";
+            // Remove colliders dos blocos puramente visuais externos pra não sujar física/NavMesh
+            foreach (var col in tile.GetComponentsInChildren<Collider>())
+                Destroy(col);
+        }
+
+        // Combina todos os blocos externos em batch estático (ótimo desempenho de GPU)
+        StaticBatchingUtility.Combine(globalAntiVoidContainer);
+        Debug.Log($"[LevelGenerator] 🧱 Anti-Void Global 6x6: {antiVoidCells.Count} blocos preenchidos ({rings * cellSize:F0}m) ao redor de {occupied.Count} células jogáveis.");
     }
 
     // =========================================================
