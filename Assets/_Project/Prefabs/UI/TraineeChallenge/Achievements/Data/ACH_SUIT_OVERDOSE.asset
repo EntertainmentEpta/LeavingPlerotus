@@ -15,7 +15,7 @@ MonoBehaviour:
   achievementId: ACH_SUIT_OVERDOSE
   title: Suit Overdose
   description: "Use 10 c\xE1psulas de cura do traje em uma \xFAnica run."
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 3b86c70ead961a44cbf29d044d7d26c1, type: 3}
   accentColor: {r: 0.3, g: 1, b: 0.55, a: 1}
   category: 4
   targetValue: 10

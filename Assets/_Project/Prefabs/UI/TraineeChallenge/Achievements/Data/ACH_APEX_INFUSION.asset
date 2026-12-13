@@ -15,7 +15,7 @@ MonoBehaviour:
   achievementId: ACH_APEX_INFUSION
   title: Apex Infusion
   description: Infunda uma parte de monstro rara (Tier 3 ou Tier 4) no traje.
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 1775c8f7901632b48ac42c60b9be76d7, type: 3}
   accentColor: {r: 1, g: 0.82, b: 0.25, a: 1}
   category: 2
   targetValue: 1
