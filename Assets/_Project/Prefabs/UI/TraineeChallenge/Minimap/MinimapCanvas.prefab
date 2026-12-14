@@ -541,11 +541,13 @@ MonoBehaviour:
   upgradeDisplayName: "M\xF3dulo Cartogr\xE1fico do Eptinho"
   upgradeDescription: "Habilita o radar topol\xF3gico em tempo real no canto superior
     esquerdo do visor do traje."
-  essenceCost: 50
-  sandboxEssenceBalance: 100
+  ingredients:
+  - itemId: po_de_cristal
+    quantity: 3
+  - itemId: lithos
+    quantity: 2
   debugForceUnlocked: 0
   debugPurchaseKey: 0
-  syncWithEquipmentManager: 1
 --- !u!114 &147396259881484355
 MonoBehaviour:
   m_ObjectHideFlags: 0

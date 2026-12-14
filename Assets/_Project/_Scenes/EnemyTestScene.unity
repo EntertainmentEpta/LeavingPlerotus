@@ -1296,10 +1296,6 @@ PrefabInstance:
       value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 7363615238620693774, guid: 566d2c0cfd6c0f64fb1b03e316183aa5, type: 3}
-      propertyPath: shootDistance
-      value: 10
-      objectReference: {fileID: 0}
-    - target: {fileID: 7363615238620693774, guid: 566d2c0cfd6c0f64fb1b03e316183aa5, type: 3}
       propertyPath: defendDuration
       value: 3
       objectReference: {fileID: 0}
@@ -1519,15 +1515,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4268998290841704769, guid: 54907d67b9c4ae344968f4a78411c6ac, type: 3}
       propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7322422419616719811, guid: 54907d67b9c4ae344968f4a78411c6ac, type: 3}
-      propertyPath: m_AnchorMax.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7322422419616719811, guid: 54907d67b9c4ae344968f4a78411c6ac, type: 3}
-      propertyPath: m_AnchorMax.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

@@ -6,46 +6,60 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
     /// Painel de testes das conquistas. No Editor e em Development Builds ele é adicionado automaticamente
     /// pelo AchievementSystemBootstrap (não existe em builds de release).
     ///
-    /// Atalhos (escolhidos para NÃO colidir com F1-F5, F8, F9 e F12, que já são usados pelo jogo):
-    ///   F6          → Esquiva Perfeita real via DashM.DebugTriggerPerfectDodge() (aperte 3x, com ~2s entre elas)
-    ///   F7          → +1 slot de cura via SuitHealingSystem.FillBiomass() (depois use [Q] para gastar a cápsula)
-    ///   F10         → Pré-visualiza a fila com todos os cards (não salva progresso)
-    ///   F11         → Abre/fecha o painel com progresso e botões clicáveis
-    ///   Shift + F10 → Reseta todo o progresso de conquistas
+    /// O único atalho é F11, que abre e fecha o painel; todas as ações são botões clicáveis.
+    /// Com o painel fechado, nada aparece na tela. Com ele aberto, o cursor fica livre para clicar.
     /// Também há entradas de menu de contexto (botão direito no componente) para desbloquear cada conquista.
     /// </summary>
     public class AchievementSandboxPanel : MonoBehaviour
     {
-        [Header("Atalhos")]
-        public KeyCode perfectDodgeKey = KeyCode.F6;
-        public KeyCode fillHealingSlotKey = KeyCode.F7;
-        public KeyCode previewToastsKey = KeyCode.F10;
-        public KeyCode toggleOverlayKey = KeyCode.F11;
+        [Header("Atalho")]
+        [Tooltip("Tecla que abre e fecha o painel de testes (F11 não é usada pelo jogo).")]
+        public KeyCode togglePanelKey = KeyCode.F11;
 
-        [Tooltip("Reset exige Shift + esta tecla, para evitar apagar o progresso sem querer.")]
-        public KeyCode resetProgressKey = KeyCode.F10;
-
-        [Header("Overlay")]
-        [Tooltip("Exibe o painel com a lista de conquistas, progresso e botões de teste.")]
-        public bool showOverlay = false;
-
+        private bool isOpen;
+        private bool previousCursorVisible;
+        private CursorLockMode previousCursorLockState;
         private string lastAction = "";
 
         // Input de debug só existe nesta ferramenta de testes; o sistema de conquistas em si não usa Update.
         private void Update()
         {
-            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (Input.GetKeyDown(togglePanelKey)) SetOpen(!isOpen);
+        }
 
-            if (shift && Input.GetKeyDown(resetProgressKey))
+        private void LateUpdate()
+        {
+            // O jogo pode travar o cursor de novo durante a partida; sem ele não dá para clicar nos botões.
+            if (isOpen) FreeCursor();
+        }
+
+        private void OnDisable()
+        {
+            SetOpen(false);
+        }
+
+        private void SetOpen(bool open)
+        {
+            if (isOpen == open) return;
+            isOpen = open;
+
+            if (open)
             {
-                ResetProgress();
-                return;
+                previousCursorVisible = Cursor.visible;
+                previousCursorLockState = Cursor.lockState;
+                FreeCursor();
             }
+            else
+            {
+                Cursor.visible = previousCursorVisible;
+                Cursor.lockState = previousCursorLockState;
+            }
+        }
 
-            if (Input.GetKeyDown(perfectDodgeKey)) TriggerRealPerfectDodge();
-            if (Input.GetKeyDown(fillHealingSlotKey)) FillHealingSlot();
-            if (Input.GetKeyDown(previewToastsKey)) PreviewAllToasts();
-            if (Input.GetKeyDown(toggleOverlayKey)) showOverlay = !showOverlay;
+        private static void FreeCursor()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
         [ContextMenu("Sandbox/Esquiva Perfeita real (DashM)")]
@@ -130,21 +144,11 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
 
         private void OnGUI()
         {
-            if (!AchievementService.HasInstance) return;
-
-            if (!showOverlay)
-            {
-                // Aba mínima para lembrar que o painel existe, sem poluir a tela.
-                if (GUI.Button(new Rect(Screen.width - 150f, Screen.height - 34f, 140f, 24f), "Conquistas [F11]"))
-                {
-                    showOverlay = true;
-                }
-                return;
-            }
+            if (!isOpen || !AchievementService.HasInstance) return;
 
             AchievementService service = AchievementService.Instance;
             GUILayout.BeginArea(new Rect(Screen.width - 350f, 10f, 340f, 330f), GUI.skin.box);
-            GUILayout.Label("CONQUISTAS — painel de testes  (F11 fecha)");
+            GUILayout.Label($"CONQUISTAS — painel de testes  ({togglePanelKey} fecha)");
 
             foreach (AchievementDefinition definition in service.Definitions)
             {
@@ -159,10 +163,10 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
             }
 
             GUILayout.Space(6f);
-            if (GUILayout.Button("Esquiva perfeita real  [F6]")) TriggerRealPerfectDodge();
-            if (GUILayout.Button("+1 slot de cura  [F7]  (depois aperte Q)")) FillHealingSlot();
-            if (GUILayout.Button("Pré-visualizar cards  [F10]")) PreviewAllToasts();
-            if (GUILayout.Button("Resetar progresso  [Shift+F10]")) ResetProgress();
+            if (GUILayout.Button("Esquiva perfeita real")) TriggerRealPerfectDodge();
+            if (GUILayout.Button("+1 slot de cura  (depois aperte Q)")) FillHealingSlot();
+            if (GUILayout.Button("Pré-visualizar cards")) PreviewAllToasts();
+            if (GUILayout.Button("Resetar progresso")) ResetProgress();
 
             if (!string.IsNullOrEmpty(lastAction)) GUILayout.Label(lastAction);
             GUILayout.EndArea();

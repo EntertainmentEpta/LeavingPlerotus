@@ -76,12 +76,12 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         [Min(4f)]
         public float clampedArrowSize = 16f;
 
+        [Tooltip("Se marcado, rotaciona o ícone central do jogador de acordo com a direção que ele está olhando.")]
+        public bool rotatePlayerIcon = true;
+
         [Header("Salas de Lore")]
         [Tooltip("Esconde o ícone de livro da sala de Lore depois que a página dela for coletada (a sala continua azul).")]
         public bool hideLoreIconAfterCollect = true;
-
-        [Tooltip("Se marcado, rotaciona o ícone central do jogador de acordo com a direção que ele está olhando.")]
-        public bool rotatePlayerIcon = true;
 
         [Header("Sprites dos Ícones")]
         [Tooltip("Ícone exibido nas salas de Mercador e no Radar Clamping correspondente.")]

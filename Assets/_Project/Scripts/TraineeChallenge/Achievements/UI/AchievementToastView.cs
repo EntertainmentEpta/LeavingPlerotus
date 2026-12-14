@@ -114,8 +114,7 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         // ─────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Monta um card padrão em código (estilo dark-glass do HUD). Também é usado pelo
-        /// gerador do Editor para salvar o prefab AchievementToast.
+        /// Monta um card padrão em código (estilo dark-glass do HUD), igual ao prefab AchievementToast.
         /// </summary>
         public static AchievementToastView CreateDefault(Transform parent)
         {

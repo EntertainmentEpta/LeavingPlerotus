@@ -29,13 +29,13 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
             if (PlayerPrefs.GetInt(DisableAutoBootstrapKey, 0) == 1) return;
 
             AchievementService service = Object.FindFirstObjectByType<AchievementService>(FindObjectsInactive.Include);
-            GameObject root = service != null ? service.gameObject : CreateSystem(null);
+            GameObject root = service != null ? service.gameObject : CreateSystem();
 
             EnsureSandboxPanel(root);
         }
 
         /// <summary>
-        /// No Editor e em Development Builds, garante o painel de testes (atalhos F6/F7/F10/F11 e botões).
+        /// No Editor e em Development Builds, garante o painel de testes (aberto com F11).
         /// Em builds de release o painel nunca é criado.
         /// </summary>
         private static void EnsureSandboxPanel(GameObject root)
@@ -48,15 +48,14 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         }
 
         /// <summary>
-        /// Monta o sistema completo. Também usado pelo gerador do Editor para salvar o prefab.
+        /// Monta o sistema completo. O banco de conquistas é carregado pelo próprio AchievementService.
         /// </summary>
-        public static GameObject CreateSystem(AchievementDatabase database)
+        private static GameObject CreateSystem()
         {
             GameObject root = new GameObject(RootObjectName);
 
             // O serviço precisa existir antes dos Trackers e da fila.
-            AchievementService service = root.AddComponent<AchievementService>();
-            if (database != null) service.database = database;
+            root.AddComponent<AchievementService>();
 
             root.AddComponent<ReflexProtocolTracker>();
             root.AddComponent<UntouchableExplorerTracker>();

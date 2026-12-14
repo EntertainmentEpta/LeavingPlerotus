@@ -176,7 +176,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Minimap.MinimapTerminalUI
   upgradeModule: {fileID: 0}
-  showSandboxAddEssenceButton: 1
+  showSandboxTestButton: 1
 --- !u!1 &8005638375927234199
 GameObject:
   m_ObjectHideFlags: 0

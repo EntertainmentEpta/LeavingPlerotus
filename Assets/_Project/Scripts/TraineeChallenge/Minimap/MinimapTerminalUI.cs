@@ -1,3 +1,4 @@
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -18,19 +19,22 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         public MinimapUpgradeModule upgradeModule;
 
         [Header("Configurações de Interface")]
-        [Tooltip("Se marcado, exibe um botão extra de teste (+50 Essências) para simular saldo na Sandbox.")]
-        public bool showSandboxAddEssenceButton = true;
+        [Tooltip("Exibe um botão de teste que dá os materiais que faltam e, depois da compra, remove a melhoria do save. " +
+                 "Só aparece no Editor e em Development Builds.")]
+        public bool showSandboxTestButton = true;
 
         private GameObject canvasObj;
         private GameObject panelObj;
         private TextMeshProUGUI titleTMP;
         private TextMeshProUGUI descTMP;
         private TextMeshProUGUI costTMP;
-        private TextMeshProUGUI balanceTMP;
         private TextMeshProUGUI statusTMP;
         private Button unlockButton;
         private TextMeshProUGUI unlockButtonTMP;
+        private TextMeshProUGUI testButtonTMP;
         private bool isOpen = false;
+        private bool previousCursorVisible;
+        private CursorLockMode previousCursorLockState;
 
         public bool IsOpen => isOpen;
 
@@ -69,6 +73,12 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 BuildUI();
             }
 
+            if (!isOpen)
+            {
+                previousCursorVisible = Cursor.visible;
+                previousCursorLockState = Cursor.lockState;
+            }
+
             isOpen = true;
             canvasObj.SetActive(true);
             RefreshUI();
@@ -78,11 +88,16 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Fecha o painel do Terminal Cartográfico.
+        /// Fecha o painel do Terminal Cartográfico e devolve o cursor ao estado em que estava.
         /// </summary>
         public void Close()
         {
+            if (!isOpen) return;
+
             isOpen = false;
+            Cursor.visible = previousCursorVisible;
+            Cursor.lockState = previousCursorLockState;
+
             if (canvasObj != null)
             {
                 canvasObj.SetActive(false);
@@ -108,13 +123,11 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             if (upgradeModule == null) return;
 
             bool unlocked = upgradeModule.IsUnlocked;
-            int cost = upgradeModule.essenceCost;
-            int balance = upgradeModule.GetAvailableEssence();
 
             if (titleTMP != null) titleTMP.text = upgradeModule.upgradeDisplayName.ToUpper();
             if (descTMP != null) descTMP.text = upgradeModule.upgradeDescription;
-            if (costTMP != null) costTMP.text = $"Custo: <color=#40D8FF><b>{cost} Essências</b></color>";
-            if (balanceTMP != null) balanceTMP.text = $"Seu Saldo: <color=#FFD147><b>{balance} Essências</b></color>";
+            if (costTMP != null) costTMP.text = BuildCostText();
+            if (testButtonTMP != null) testButtonTMP.text = unlocked ? "REMOVER MELHORIA (TESTE)" : "DAR MATERIAIS (TESTE)";
 
             if (unlocked)
             {
@@ -124,16 +137,38 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             }
             else
             {
-                bool canAfford = balance >= cost;
+                bool canAfford = upgradeModule.CanPurchase();
                 if (statusTMP != null)
                 {
                     statusTMP.text = canAfford
                         ? "<color=#A0B8D0>● PRONTO PARA SÍNTESE</color>"
-                        : "<color=#FF6464>● ESSÊNCIAS INSUFICIENTES</color>";
+                        : "<color=#FF6464>● MATERIAIS INSUFICIENTES</color>";
                 }
                 if (unlockButton != null) unlockButton.interactable = canAfford;
                 if (unlockButtonTMP != null) unlockButtonTMP.text = canAfford ? "DESBLOQUEAR" : "BLOQUEADO";
             }
+        }
+
+        /// <summary>
+        /// Lista os materiais no formato "3x Pó de Cristal (1/3)": azul quando já tem o suficiente, vermelho quando falta.
+        /// </summary>
+        private string BuildCostText()
+        {
+            if (upgradeModule.ingredients.Count == 0) return "Custo: <color=#40D8FF><b>Gratuito</b></color>";
+
+            StringBuilder text = new StringBuilder("Custo: ");
+            for (int i = 0; i < upgradeModule.ingredients.Count; i++)
+            {
+                CraftingIngredient ingredient = upgradeModule.ingredients[i];
+                int available = upgradeModule.GetAvailableAmount(ingredient.itemId);
+                ItemData itemData = ItemDatabase.Instance != null ? ItemDatabase.Instance.GetItemData(ingredient.itemId) : null;
+                string itemName = itemData != null ? itemData.itemName : ingredient.itemId;
+                string color = available >= ingredient.quantity ? "#40D8FF" : "#FF6464";
+
+                if (i > 0) text.Append("  •  ");
+                text.Append($"<color={color}><b>{ingredient.quantity}x {itemName}</b> ({available}/{ingredient.quantity})</color>");
+            }
+            return text.ToString();
         }
 
         private void OnClickUnlock()
@@ -146,18 +181,12 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             }
         }
 
-        private void OnClickAddTestEssence()
+        private void OnClickTestButton()
         {
             if (upgradeModule == null) return;
 
-            if (upgradeModule.syncWithEquipmentManager && SaveManager.instance != null)
-            {
-                SaveManager.instance.AddResourceToBase("essence", 50);
-            }
-            else
-            {
-                upgradeModule.sandboxEssenceBalance += 50;
-            }
+            if (upgradeModule.IsUnlocked) upgradeModule.RemoveUpgradeForTesting();
+            else upgradeModule.GrantMissingMaterialsForTesting();
 
             RefreshUI();
         }
@@ -199,8 +228,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             titleTMP = CreateLabel("Title", panelObj.transform, "MÓDULO CARTOGRÁFICO", 24f, FontStyles.Bold, Color.white, new Vector2(0f, 112f), new Vector2(500f, 36f));
             descTMP = CreateLabel("Description", panelObj.transform, "", 16f, FontStyles.Normal, new Color(0.78f, 0.84f, 0.92f, 1f), new Vector2(0f, 52f), new Vector2(480f, 70f));
 
-            costTMP = CreateLabel("Cost", panelObj.transform, "", 18f, FontStyles.Normal, Color.white, new Vector2(-115f, -18f), new Vector2(230f, 30f));
-            balanceTMP = CreateLabel("Balance", panelObj.transform, "", 18f, FontStyles.Normal, Color.white, new Vector2(115f, -18f), new Vector2(230f, 30f));
+            costTMP = CreateLabel("Cost", panelObj.transform, "", 17f, FontStyles.Normal, Color.white, new Vector2(0f, -16f), new Vector2(520f, 46f));
             statusTMP = CreateLabel("Status", panelObj.transform, "", 15f, FontStyles.Bold, Color.white, new Vector2(0f, -58f), new Vector2(480f, 28f));
 
             // Botão Desbloquear
@@ -211,11 +239,11 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             Button closeBtn = CreateActionButton("CloseButton", panelObj.transform, "FECHAR (ESC)", new Color(0.18f, 0.22f, 0.30f, 1f), new Vector2(180f, -158f), new Vector2(150f, 32f), out _);
             closeBtn.onClick.AddListener(Close);
 
-            // Botão opcional de teste na Sandbox para adicionar essências
-            if (showSandboxAddEssenceButton)
+            // Botão de teste da Sandbox: nunca aparece em builds de release
+            if (showSandboxTestButton && (Application.isEditor || Debug.isDebugBuild))
             {
-                Button addEssenceBtn = CreateActionButton("AddTestEssenceButton", panelObj.transform, "+50 ESSÊNCIAS (TESTE)", new Color(0.28f, 0.24f, 0.12f, 1f), new Vector2(-145f, -158f), new Vector2(210f, 32f), out _);
-                addEssenceBtn.onClick.AddListener(OnClickAddTestEssence);
+                Button testButton = CreateActionButton("SandboxTestButton", panelObj.transform, "", new Color(0.28f, 0.24f, 0.12f, 1f), new Vector2(-130f, -158f), new Vector2(240f, 32f), out testButtonTMP);
+                testButton.onClick.AddListener(OnClickTestButton);
             }
 
             canvasObj.SetActive(false);
