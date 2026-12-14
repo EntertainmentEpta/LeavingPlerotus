@@ -585,8 +585,11 @@ MonoBehaviour:
   playerCenterIcon: {fileID: 7859846188693817169}
   clampedBorderIconsLayer: {fileID: 7450934974659263332}
   pixelsPerMeter: 4.5
-  borderClampPadding: 16
+  borderClampPadding: 32
+  clampedIconSize: 28
+  clampedArrowSize: 16
+  hideLoreIconAfterCollect: 1
   rotatePlayerIcon: 1
-  merchantIconSprite: {fileID: 21300000, guid: ba7e452c5fb0acc469fd657f1077971c, type: 3}
-  loreIconSprite: {fileID: 21300000, guid: a505a953bff8d1b498405ad43fda7284, type: 3}
+  merchantIconSprite: {fileID: 21300000, guid: fcd8533f05fd7254cbe34af63c321be8, type: 3}
+  loreIconSprite: {fileID: 21300000, guid: 5f0de3da4328c5a45a41bf2b2b18b01c, type: 3}
   clampArrowSprite: {fileID: 21300000, guid: 9e8bd98aabe5130479d9bfa9cdb8ba3d, type: 3}

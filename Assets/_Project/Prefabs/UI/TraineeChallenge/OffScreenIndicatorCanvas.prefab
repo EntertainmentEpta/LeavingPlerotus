@@ -98,8 +98,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.OffScreenIndicator.OffScreenThreatTracker
   trackStandardEnemies: 0
-  trackEliteEnemies: 1
-  trackBosses: 1
+  trackEliteEnemies: 0
+  trackBosses: 0
   trackProjectiles: 1
   trackHomingHazards: 1
   enemyScanInterval: 0.3
@@ -116,6 +116,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4d13799632150fe4f983471cb6dc393c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.OffScreenIndicator.OffScreenIndicatorController
+  persistAcrossScenes: 1
   threatTracker: {fileID: 1416210313461166309}
   targetCamera: {fileID: 0}
   canvasRectTransform: {fileID: 5781568221467136672}

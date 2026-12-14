@@ -3,9 +3,9 @@ using UnityEngine;
 namespace LeavingPlerotus.TraineeChallenge.Minimap
 {
     /// <summary>
-    /// Converts a <see cref="MinimapFloorGrid"/> into white alpha-mask textures (fill and outline)
-    /// that the minimap tints at runtime. One texel = one grid cell, plus a one-cell transparent border
-    /// so the outline ring fits inside the texture.
+    /// Converte um <see cref="MinimapFloorGrid"/> em texturas brancas de máscara alfa (preenchimento e contorno)
+    /// que o minimapa colore em runtime. Um texel = uma célula da grade, mais uma borda transparente de uma célula
+    /// para o anel de contorno caber dentro da textura.
     /// </summary>
     public static class MinimapFloorTextureBuilder
     {
@@ -17,7 +17,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Outline = empty cells touching a walkable cell (8-neighborhood), drawn outside the floor shape.
+        /// Contorno = células vazias encostadas em uma célula caminhável (8 vizinhas), desenhado por fora do formato do piso.
         /// </summary>
         public static Texture2D BuildOutlineTexture(MinimapFloorGrid grid)
         {
@@ -36,7 +36,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// World XZ rectangle covered by the generated textures (grid + border).
+        /// Retângulo XZ no mundo coberto pelas texturas geradas (grade + borda).
         /// </summary>
         public static Rect GetTextureWorldRectXZ(MinimapFloorGrid grid)
         {
@@ -66,7 +66,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             Color32 clear = new Color32(255, 255, 255, 0);
             Color32[] pixels = new Color32[texWidth * texHeight];
 
-            // Texture row 0 is the bottom row, matching world -Z -> UI -Y.
+            // A linha 0 da textura é a de baixo, o que corresponde a -Z no mundo -> -Y na UI.
             for (int ty = 0; ty < texHeight; ty++)
             {
                 for (int tx = 0; tx < texWidth; tx++)

@@ -19,7 +19,7 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         public static bool HasInstance => Instance != null;
 
         [Header("Dados")]
-        [Tooltip("Banco de conquistas. Se vazio, usa as 5 conquistas padrão do desafio criadas em memória.")]
+        [Tooltip("Banco de conquistas. Se vazio, carrega o AchievementDatabase da pasta Resources do desafio (com os ícones).")]
         public AchievementDatabase database;
 
         [Header("Persistência")]
@@ -53,7 +53,7 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
             Instance = this;
             if (transform.parent == null) DontDestroyOnLoad(gameObject);
 
-            if (database == null) database = AchievementDatabase.CreateDefault();
+            if (database == null) database = AchievementDatabase.LoadOrCreateDefault();
 
             store = new AchievementProgressStore(saveFileName);
             store.Load();

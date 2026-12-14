@@ -5,7 +5,7 @@ using UnityEngine;
 namespace LeavingPlerotus.TraineeChallenge.Minimap
 {
     /// <summary>
-    /// Semantic room classification shown on the minimap.
+    /// Classificação semântica das salas exibida no minimapa.
     /// </summary>
     public enum MinimapRoomType
     {
@@ -15,16 +15,17 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
     }
 
     /// <summary>
-    /// Fog-of-war state of a module. Kept outside the node so it survives topology rebuilds.
+    /// Estado de névoa de guerra de um módulo. Fica fora do nó para sobreviver às reconstruções da topologia.
     /// </summary>
     public class MinimapDiscoveryState
     {
         public bool isVisited;
         public bool isDiscovered;
+        public bool isLoreCollected; // Página da sala de Lore já foi coletada
     }
 
     /// <summary>
-    /// Graph node rebuilt from one generated module (room or corridor) in the scene.
+    /// Nó do grafo reconstruído a partir de um módulo gerado (sala ou corredor) na cena.
     /// </summary>
     public class MinimapRoomNode
     {
@@ -51,11 +52,17 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             get => discovery != null && discovery.isDiscovered;
             set { if (discovery != null) discovery.isDiscovered = value; }
         }
+
+        public bool IsLoreCollected
+        {
+            get => discovery != null && discovery.isLoreCollected;
+            set { if (discovery != null) discovery.isLoreCollected = value; }
+        }
     }
 
     /// <summary>
-    /// Passive observer that rebuilds the real room/corridor topology of the scene
-    /// (never modifies LevelGenerator, RoomController or ConnectionPoint) and tracks fog-of-war discovery.
+    /// Observador passivo que reconstrói a topologia real de salas/corredores da cena
+    /// (nunca modifica LevelGenerator, RoomController ou ConnectionPoint) e acompanha a descoberta da névoa de guerra.
     /// </summary>
     public class MinimapTopologyScanner : MonoBehaviour
     {
@@ -71,20 +78,20 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             public bool seenThisScan;
         }
 
-        [Header("Scan Settings")]
-        [Tooltip("Max XZ distance (meters) between two ConnectionPoints to treat their modules as connected.")]
+        [Header("Configurações de Varredura")]
+        [Tooltip("Distância XZ máxima (metros) entre dois ConnectionPoints para considerar seus módulos conectados.")]
         [Min(0.2f)]
         public float connectionSnapTolerance = 1.6f;
 
-        [Tooltip("Interval (seconds) between checks for newly generated modules.")]
+        [Tooltip("Intervalo (segundos) entre as verificações de novos módulos gerados.")]
         [Min(0.2f)]
         public float dynamicRescanInterval = 0.4f;
 
-        [Tooltip("When entering a room, also reveal its corridors and the room at the other end of each corridor.")]
+        [Tooltip("Ao entrar em uma sala, revela também seus corredores e a sala na outra ponta de cada corredor.")]
         public bool revealThroughCorridors = true;
 
-        [Header("Floor Sampling")]
-        [Tooltip("How the physical floor of each module is sampled into the minimap grid.")]
+        [Header("Amostragem do Piso")]
+        [Tooltip("Como o piso físico de cada módulo é amostrado para a grade do minimapa.")]
         public MinimapFloorRasterizer.Settings floorSampling = MinimapFloorRasterizer.Settings.Default;
 
         private readonly List<MinimapRoomNode> nodes = new List<MinimapRoomNode>();
@@ -99,7 +106,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         public IReadOnlyList<MinimapRoomNode> Nodes => nodes;
 
         /// <summary>
-        /// Raised every time the topology is rebuilt.
+        /// Disparado sempre que a topologia é reconstruída.
         /// </summary>
         public event Action OnTopologyRebuilt;
 
@@ -139,7 +146,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             if (Time.unscaledTime < nextRescanTime) return;
             nextRescanTime = Time.unscaledTime + dynamicRescanInterval;
 
-            // Rescan only when the LevelGenerator spawned or removed modules.
+            // Só varre de novo quando o LevelGenerator criou ou removeu módulos.
             int rcCount = FindObjectsByType<RoomController>(FindObjectsSortMode.None).Length;
             int cpCount = FindObjectsByType<ConnectionPoint>(FindObjectsSortMode.None).Length;
             if (rcCount != lastKnownRoomControllerCount || cpCount != lastKnownConnectionPointCount)
@@ -149,8 +156,8 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Reads every room and corridor in the scene and rebuilds the navigation graph.
-        /// Modules that did not move reuse their cached floor grid, so rescans during generation stay cheap.
+        /// Lê todas as salas e corredores da cena e reconstrói o grafo de navegação.
+        /// Módulos que não se moveram reutilizam a grade de piso em cache, então varrer durante a geração continua barato.
         /// </summary>
         public void ScanSceneTopology()
         {
@@ -163,7 +170,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             lastKnownRoomControllerCount = roomControllers.Length;
             lastKnownConnectionPointCount = connectionPoints.Length;
 
-            // Make sure colliders of modules moved by AlignRooms this frame are up to date for the floor queries.
+            // Garante que os colliders dos módulos movidos pelo AlignRooms neste frame estejam atualizados para as consultas de piso.
             Physics.SyncTransforms();
 
             foreach (ModuleCacheEntry entry in moduleCache.Values) entry.seenThisScan = false;
@@ -189,7 +196,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Updates visited/discovered state from the player position. Returns true when any node changed.
+        /// Atualiza o estado visitado/descoberto a partir da posição do jogador. Retorna true quando algum nó mudou.
         /// </summary>
         public bool UpdateDiscovery(Vector3 playerWorldPos)
         {
@@ -211,7 +218,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
 
                     if (!neighbor.IsDiscovered) { neighbor.IsDiscovered = true; changed = true; }
 
-                    // Corridor neighbor: also reveal the room on the other side.
+                    // Vizinho é corredor: revela também a sala do outro lado.
                     if (!revealThroughCorridors || !neighbor.isCorridor) continue;
                     for (int k = 0; k < neighbor.neighborIds.Count; k++)
                     {
@@ -287,7 +294,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             entry.grid = MinimapFloorRasterizer.Rasterize(rootTr, floorY, hasFloorReference, floorSampling);
             if (entry.grid == null && hasFloorReference)
             {
-                // Misconfigured floorOffset on the sockets: sample the full height and keep the lowest floor instead.
+                // floorOffset mal configurado nos sockets: amostra a altura inteira e fica com o piso mais baixo.
                 entry.grid = MinimapFloorRasterizer.Rasterize(rootTr, floorY, false, floorSampling);
             }
             entry.position = rootTr.position;
@@ -304,7 +311,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Floor height of the module = average floor level reported by its ConnectionPoints.
+        /// Altura do piso do módulo = média do nível de piso informado pelos seus ConnectionPoints.
         /// </summary>
         private static bool TryGetFloorReferenceY(ConnectionPoint[] moduleCPs, out float floorY)
         {
@@ -322,7 +329,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             staleCacheKeys.Clear();
             foreach (KeyValuePair<GameObject, ModuleCacheEntry> pair in moduleCache)
             {
-                // Destroyed modules (failed generation attempts, previous floor) are released.
+                // Libera os módulos destruídos (tentativas de geração que falharam, andar anterior).
                 if (pair.Key == null) staleCacheKeys.Add(pair.Key);
             }
 
@@ -348,8 +355,8 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Transition prefabs either have no RoomController or get one sanitized by the LevelGenerator
-        /// into a disabled, safe Contemplation room.
+        /// Prefabs de transição não têm RoomController ou recebem um que o LevelGenerator neutraliza,
+        /// transformando-o em uma sala segura de Contemplation desativada.
         /// </summary>
         private static bool IsCorridorModule(GameObject rootObj, RoomController rc)
         {
@@ -372,7 +379,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 return MinimapRoomType.Merchant;
             }
 
-            // Contemplation is NOT used as a lore signal: the LevelGenerator assigns it to every transition corridor.
+            // Contemplation NÃO serve como sinal de Lore: o LevelGenerator atribui essa categoria a todo corredor de transição.
             if (rootObj.GetComponentInChildren<ScripturePickup>(true) != null ||
                 rootObj.GetComponentInChildren<AnomalyRoomController>(true) != null ||
                 lowerName.Contains("lore") || lowerName.Contains("anomaly") || lowerName.Contains("anomalia"))
@@ -428,9 +435,9 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// The LevelGenerator instantiates every module as a scene root, so the module is the top-most
-        /// transform (or the child directly under a LevelGenerator). Hand-built scenes that group several
-        /// rooms under one container fall back to the closest RoomController / ConnectionPoint parent.
+        /// O LevelGenerator instancia cada módulo na raiz da cena, então o módulo é o transform mais alto
+        /// da hierarquia (ou o filho direto de um LevelGenerator). Em cenas montadas à mão, com várias
+        /// salas sob o mesmo container, usa o RoomController / ConnectionPoint pai mais próximo.
         /// </summary>
         private static GameObject FindModuleRoot(Transform start)
         {

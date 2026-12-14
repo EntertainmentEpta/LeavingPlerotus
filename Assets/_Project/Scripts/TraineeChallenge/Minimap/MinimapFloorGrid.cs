@@ -3,13 +3,13 @@ using UnityEngine;
 namespace LeavingPlerotus.TraineeChallenge.Minimap
 {
     /// <summary>
-    /// World-space occupancy grid (XZ plane) describing the real walkable floor of one module (room or corridor).
-    /// Built by sampling the physical floor, so it is independent of the prefab root rotation/scale
-    /// and keeps the exact shape of L/Z/Y corridors, diagonal rooms and irregular caves.
+    /// Grade de ocupação em espaço de mundo (plano XZ) que descreve o piso realmente caminhável de um módulo (sala ou corredor).
+    /// É montada amostrando o piso físico, então não depende da rotação/escala da raiz do prefab
+    /// e mantém o formato exato de corredores em L/Z/Y, salas na diagonal e cavernas irregulares.
     /// </summary>
     public class MinimapFloorGrid
     {
-        public readonly Vector2 originXZ;   // World XZ of the min corner of cell (0, 0)
+        public readonly Vector2 originXZ;   // Posição XZ no mundo do canto mínimo da célula (0, 0)
         public readonly float cellSize;
         public readonly int width;
         public readonly int height;
@@ -51,12 +51,12 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// World-space XZ rectangle covered by the whole grid.
+        /// Retângulo XZ, em espaço de mundo, coberto pela grade inteira.
         /// </summary>
         public Rect WorldRectXZ => new Rect(originXZ, new Vector2(width * cellSize, height * cellSize));
 
         /// <summary>
-        /// True if the point lies on (or within <paramref name="toleranceCells"/> cells of) a walkable cell.
+        /// Verdadeiro se o ponto está sobre uma célula caminhável (ou a até <paramref name="toleranceCells"/> células de uma).
         /// </summary>
         public bool ContainsPointXZ(Vector2 pointXZ, int toleranceCells = 1)
         {
@@ -74,8 +74,8 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Centroid of the walkable area, snapped to the closest walkable cell
-        /// (keeps POI icons inside L-shaped or ring-shaped rooms).
+        /// Centroide da área caminhável, ajustado para a célula caminhável mais próxima
+        /// (mantém os ícones dentro de salas em formato de L ou de anel).
         /// </summary>
         public Vector2 ComputeWalkableCenterXZ()
         {
@@ -113,8 +113,8 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Removes isolated specks (cells with fewer than <paramref name="minNeighbors"/> filled 8-neighbors)
-        /// and fills one-cell holes, cleaning raycast noise from props and pillars.
+        /// Remove pontos isolados (células com menos de <paramref name="minNeighbors"/> vizinhas preenchidas, entre as 8 ao redor)
+        /// e preenche buracos de uma célula, limpando o ruído que objetos e pilares causam nos raycasts.
         /// </summary>
         public void Smooth(int minNeighbors = 2)
         {

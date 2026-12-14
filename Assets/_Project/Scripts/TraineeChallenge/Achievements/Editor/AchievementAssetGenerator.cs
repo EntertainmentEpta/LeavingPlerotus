@@ -17,11 +17,15 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements.EditorTools
         private const string OutputFolder = "Assets/_Project/Prefabs/UI/TraineeChallenge/Achievements";
         private const string DataFolder = OutputFolder + "/Data";
 
+        // O banco fica em Resources para o jogo carregá-lo em qualquer cena (ver AchievementDatabase.LoadOrCreateDefault).
+        private const string ResourcesFolder = OutputFolder + "/Resources";
+
         [MenuItem("Tools/Trainee Challenge/Generate Achievement Assets")]
         public static void Generate()
         {
             EnsureFolder(OutputFolder);
             EnsureFolder(DataFolder);
+            EnsureFolder(ResourcesFolder);
 
             AchievementDatabase database = CreateOrLoadDatabase();
             AchievementToastView toastPrefab = CreateOrLoadToastPrefab();
@@ -35,7 +39,7 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements.EditorTools
 
         private static AchievementDatabase CreateOrLoadDatabase()
         {
-            string databasePath = DataFolder + "/AchievementDatabase.asset";
+            string databasePath = $"{ResourcesFolder}/{AchievementDatabase.ResourceName}.asset";
             AchievementDatabase database = AssetDatabase.LoadAssetAtPath<AchievementDatabase>(databasePath);
             if (database == null)
             {

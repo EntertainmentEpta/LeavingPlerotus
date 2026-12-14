@@ -4,26 +4,26 @@ using UnityEngine.UI;
 namespace LeavingPlerotus.TraineeChallenge.Minimap
 {
     /// <summary>
-    /// Visual representation of one module (room or corridor) on the minimap.
-    /// Draws the sampled floor shape as a single continuous mask (fill + outline) and applies the color code / fog of war.
+    /// Representação visual de um módulo (sala ou corredor) no minimapa.
+    /// Desenha o formato do piso amostrado como uma única máscara contínua (preenchimento + contorno) e aplica o código de cores / névoa de guerra.
     /// </summary>
     public class MinimapNodeView : MonoBehaviour
     {
-        [Header("Room Palette")]
-        [Tooltip("Fill of visited common rooms, corridors and the start room.")]
+        [Header("Paleta das Salas")]
+        [Tooltip("Preenchimento das salas comuns visitadas, dos corredores e da sala inicial.")]
         public Color commonVisitedColor = new Color(0.42f, 0.36f, 0.56f, 0.92f);
 
-        [Tooltip("Fill of the visited Merchant room (red).")]
+        [Tooltip("Preenchimento da sala do Mercador visitada (vermelho).")]
         public Color merchantVisitedColor = new Color(0.86f, 0.20f, 0.24f, 0.96f);
 
-        [Tooltip("Fill of the visited Lore room (blue).")]
+        [Tooltip("Preenchimento da sala de Lore visitada (azul).")]
         public Color loreVisitedColor = new Color(0.18f, 0.54f, 0.94f, 0.96f);
 
-        [Header("Fog of War (known but unvisited rooms)")]
-        [Tooltip("Dark fill for rooms that are known but not explored yet.")]
+        [Header("Névoa de Guerra (salas conhecidas, mas não visitadas)")]
+        [Tooltip("Preenchimento escuro das salas conhecidas que ainda não foram exploradas.")]
         public Color fogUnvisitedFillColor = new Color(0.08f, 0.09f, 0.14f, 0.86f);
 
-        [Tooltip("Outline color, visible in fog of war as well.")]
+        [Tooltip("Cor do contorno, visível também sob a névoa de guerra.")]
         public Color outlineColor = new Color(0.55f, 0.72f, 0.92f, 0.65f);
 
         private MinimapRoomNode nodeData;
@@ -34,11 +34,11 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         public MinimapRoomNode NodeData => nodeData;
 
         /// <summary>
-        /// Builds the visuals of the node inside the map content container.
+        /// Monta os elementos visuais do nó dentro do container do mapa.
         /// </summary>
         /// <param name="outlineLayer">
-        /// Optional layer rendered below every fill. Placing outlines there keeps room/corridor joints seamless,
-        /// because the neighbor fill covers the outline at the doorway. When null the outline is a child of this view.
+        /// Camada opcional desenhada abaixo de todos os preenchimentos. Colocar os contornos nela mantém contínuas as junções entre sala e corredor,
+        /// porque o preenchimento vizinho cobre o contorno na porta. Se for null, o contorno vira filho desta view.
         /// </param>
         public void Initialize(
             MinimapRoomNode node,
@@ -76,7 +76,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Updates visibility, fog-of-war colors and icon according to discovery state.
+        /// Atualiza a visibilidade, as cores da névoa de guerra e o ícone conforme o estado de descoberta.
         /// </summary>
         public void RefreshVisualState()
         {
@@ -96,13 +96,17 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
 
             if (poiIconImage != null)
             {
+                // Livro some depois que a página da sala é coletada (a sala continua azul)
+                bool hideIcon = nodeData.roomType == MinimapRoomType.Lore && nodeData.IsLoreCollected;
+                if (poiIconImage.gameObject.activeSelf == hideIcon) poiIconImage.gameObject.SetActive(!hideIcon);
+
                 poiIconImage.color = nodeData.IsVisited ? Color.white : new Color(1f, 1f, 1f, 0.72f);
             }
         }
 
         private void OnDestroy()
         {
-            // The outline may live in a shared layer outside this view.
+            // O contorno pode estar em uma camada compartilhada, fora desta view.
             if (outlineImage != null && outlineImage.transform.parent != transform)
             {
                 Destroy(outlineImage.gameObject);
@@ -123,7 +127,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            // Mask is authored in world XZ, so no rotation is needed: world X -> UI X, world Z -> UI Y.
+            // A máscara é criada em XZ do mundo, então não precisa de rotação: X do mundo -> X da UI, Z do mundo -> Y da UI.
             rect.anchoredPosition = worldRectXZ.center * pixelsPerMeter;
             rect.sizeDelta = worldRectXZ.size * pixelsPerMeter;
 
@@ -145,7 +149,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             iconRect.anchorMax = new Vector2(0.5f, 0.5f);
             iconRect.pivot = new Vector2(0.5f, 0.5f);
             iconRect.anchoredPosition = new Vector2(node.worldCenter.x, node.worldCenter.z) * pixelsPerMeter;
-            iconRect.sizeDelta = new Vector2(22f, 22f);
+            iconRect.sizeDelta = new Vector2(26f, 26f);
 
             poiIconImage = iconObj.AddComponent<Image>();
             poiIconImage.sprite = sprite;

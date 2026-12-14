@@ -66,7 +66,19 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
 
         [Tooltip("Margem interna (em pixels) da borda do visor onde os ícones distantes ficam presos (Radar Clamping).")]
         [Min(4f)]
-        public float borderClampPadding = 16f;
+        public float borderClampPadding = 32f;
+
+        [Tooltip("Tamanho (px) do ícone de Mercador/Lore quando preso na borda do minimapa.")]
+        [Min(8f)]
+        public float clampedIconSize = 28f;
+
+        [Tooltip("Tamanho (px) da seta que acompanha o ícone preso na borda.")]
+        [Min(4f)]
+        public float clampedArrowSize = 16f;
+
+        [Header("Salas de Lore")]
+        [Tooltip("Esconde o ícone de livro da sala de Lore depois que a página dela for coletada (a sala continua azul).")]
+        public bool hideLoreIconAfterCollect = true;
 
         [Tooltip("Se marcado, rotaciona o ícone central do jogador de acordo com a direção que ele está olhando.")]
         public bool rotatePlayerIcon = true;
@@ -110,6 +122,10 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
 
+            // Eventos estáticos do LoreManager: só escutamos, sem acessar LoreManager.Instance (que auto-cria o objeto).
+            LoreManager.OnScriptureDiscovered += HandleScriptureCollected;
+            LoreManager.OnResearcherBookDiscovered += HandleResearcherBookCollected;
+
             if (upgradeModule != null)
                 upgradeModule.OnUpgradeStateChanged += HandleUpgradeStateChanged;
 
@@ -120,6 +136,9 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         private void OnDisable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+
+            LoreManager.OnScriptureDiscovered -= HandleScriptureCollected;
+            LoreManager.OnResearcherBookDiscovered -= HandleResearcherBookCollected;
 
             if (upgradeModule != null)
                 upgradeModule.OnUpgradeStateChanged -= HandleUpgradeStateChanged;
@@ -216,7 +235,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Runtime layer drawn below every corridor/room fill, so outlines never cut across doorway joints.
+        /// Camada criada em runtime e desenhada abaixo de todos os corredores/salas, para o contorno nunca cortar a junção das portas.
         /// </summary>
         private Transform GetOrCreateOutlinesLayer()
         {
@@ -269,6 +288,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 MinimapRoomNode node = nodes[i];
                 if (!node.IsDiscovered) continue;
                 if (node.roomType != MinimapRoomType.Merchant && node.roomType != MinimapRoomType.Lore) continue;
+                if (node.roomType == MinimapRoomType.Lore && hideLoreIconAfterCollect && node.IsLoreCollected) continue;
 
                 Vector2 poiXZ = new Vector2(node.worldCenter.x, node.worldCenter.z);
                 Vector2 relativePixels = (poiXZ - playerXZ) * pixelsPerMeter;
@@ -290,9 +310,9 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                         marker.iconImage.sprite = node.roomType == MinimapRoomType.Merchant
                             ? merchantIconSprite
                             : loreIconSprite;
-                        marker.iconImage.color = node.roomType == MinimapRoomType.Merchant
-                            ? new Color(1f, 0.35f, 0.35f, 1f)
-                            : new Color(0.35f, 0.72f, 1f, 1f);
+                        // Ícones desenhados já são coloridos: sem tinta para não escurecer a arte.
+                        // A seta continua colorida (vermelho = Mercador, azul = Lore).
+                        marker.iconImage.color = Color.white;
                     }
 
                     if (marker.arrowPivot != null)
@@ -323,7 +343,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 rootRect.anchorMin = new Vector2(0.5f, 0.5f);
                 rootRect.anchorMax = new Vector2(0.5f, 0.5f);
                 rootRect.pivot = new Vector2(0.5f, 0.5f);
-                rootRect.sizeDelta = new Vector2(24f, 24f);
+                rootRect.sizeDelta = new Vector2(clampedIconSize, clampedIconSize);
 
                 // Pivô da seta direcional apontando para o ponto fora do visor
                 GameObject arrowPivotObj = new GameObject("ArrowPivot");
@@ -331,7 +351,9 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 RectTransform arrowPivotRect = arrowPivotObj.AddComponent<RectTransform>();
                 arrowPivotRect.anchorMin = new Vector2(0.5f, 0.5f);
                 arrowPivotRect.anchorMax = new Vector2(0.5f, 0.5f);
-                arrowPivotRect.sizeDelta = new Vector2(36f, 36f);
+                // Pivô um pouco maior que o ícone: a seta fica logo além da borda do ícone
+                float pivotSize = clampedIconSize + 8f;
+                arrowPivotRect.sizeDelta = new Vector2(pivotSize, pivotSize);
 
                 GameObject arrowObj = new GameObject("ArrowTip");
                 arrowObj.transform.SetParent(arrowPivotObj.transform, false);
@@ -340,7 +362,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 arrowRect.anchorMax = new Vector2(0.5f, 1f);
                 arrowRect.pivot = new Vector2(0.5f, 0.5f);
                 arrowRect.anchoredPosition = new Vector2(0f, 2f);
-                arrowRect.sizeDelta = new Vector2(12f, 12f);
+                arrowRect.sizeDelta = new Vector2(clampedArrowSize, clampedArrowSize);
 
                 Image arrowImg = arrowObj.AddComponent<Image>();
                 arrowImg.sprite = clampArrowSprite;
@@ -396,6 +418,42 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 }
             }
             nodeViews.Clear();
+        }
+
+        private void HandleScriptureCollected(LoreScriptureData data)
+        {
+            MarkLoreRoomUnderPlayerCollected();
+        }
+
+        private void HandleResearcherBookCollected()
+        {
+            MarkLoreRoomUnderPlayerCollected();
+        }
+
+        /// <summary>
+        /// A página é coletada dentro da sala, então a sala de Lore onde o jogador está é a sala da página.
+        /// O estado fica no MinimapDiscoveryState, que sobrevive a reconstruções da topologia.
+        /// </summary>
+        private void MarkLoreRoomUnderPlayerCollected()
+        {
+            if (!hideLoreIconAfterCollect || topologyScanner == null || playerTransform == null) return;
+
+            Vector3 playerPos = playerTransform.position;
+            Vector2 playerXZ = new Vector2(playerPos.x, playerPos.z);
+            bool changed = false;
+
+            IReadOnlyList<MinimapRoomNode> nodes = topologyScanner.Nodes;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                MinimapRoomNode node = nodes[i];
+                if (node.roomType != MinimapRoomType.Lore || node.IsLoreCollected) continue;
+                if (node.floorGrid == null || !node.floorGrid.ContainsPointXZ(playerXZ, 2)) continue;
+
+                node.IsLoreCollected = true;
+                changed = true;
+            }
+
+            if (changed) RefreshAllNodeViews();
         }
 
         private void HandleUpgradeStateChanged(bool isUnlocked)

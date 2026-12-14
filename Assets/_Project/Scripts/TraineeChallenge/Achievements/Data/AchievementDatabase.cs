@@ -11,6 +11,11 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         menuName = "Leaving Plerotus/Trainee Challenge/Achievement Database")]
     public class AchievementDatabase : ScriptableObject
     {
+        /// <summary>
+        /// Nome do asset dentro da pasta Resources do desafio (sem extensão).
+        /// </summary>
+        public const string ResourceName = "AchievementDatabase";
+
         [Tooltip("Lista de todas as conquistas registradas.")]
         public List<AchievementDefinition> achievements = new List<AchievementDefinition>();
 
@@ -27,6 +32,16 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
                 if (definition != null && definition.achievementId == achievementId) return definition;
             }
             return null;
+        }
+
+        /// <summary>
+        /// Carrega o banco configurado no projeto (com os ícones). Funciona em qualquer cena, sem prefab nem referência.
+        /// Se o asset não existir, usa o banco padrão em memória.
+        /// </summary>
+        public static AchievementDatabase LoadOrCreateDefault()
+        {
+            AchievementDatabase database = Resources.Load<AchievementDatabase>(ResourceName);
+            return database != null ? database : CreateDefault();
         }
 
         /// <summary>

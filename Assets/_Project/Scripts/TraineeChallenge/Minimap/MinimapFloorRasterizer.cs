@@ -4,42 +4,42 @@ using UnityEngine;
 namespace LeavingPlerotus.TraineeChallenge.Minimap
 {
     /// <summary>
-    /// Read-only sampler that converts the physical floor of a generated module into a <see cref="MinimapFloorGrid"/>.
+    /// Amostrador somente leitura que converte o piso físico de um módulo gerado em um <see cref="MinimapFloorGrid"/>.
     ///
-    /// Why physics sampling instead of Renderer/Transform bounds:
-    ///  - Map prefabs are FBX roots with X = -90 rotation and 2000x scale, so "root local space" maps local Z to world UP
-    ///    (this produced the thin rectangles and the wrong yaw on rotated rooms).
-    ///  - Renderer bounds include walls, rocks and decoration, not the walkable floor.
-    /// The player moves with a Rigidbody, so every walkable surface has a collider: sampling it gives the true floor shape.
-    /// Nothing in the scene is modified; only raycasts/overlap queries are performed.
+    /// Por que amostrar a física em vez de usar os bounds de Renderer/Transform:
+    ///  - Os prefabs do mapa são raízes FBX com rotação X = -90 e escala 2000x, então no "espaço local da raiz" o Z local aponta para CIMA
+    ///    (era isso que gerava os retângulos finos e o yaw errado nas salas rotacionadas).
+    ///  - Os bounds do Renderer incluem paredes, rochas e decoração, e não só o piso caminhável.
+    /// O jogador se move com Rigidbody, então toda superfície caminhável tem collider: amostrá-lo dá o formato real do piso.
+    /// Nada na cena é modificado; só são feitas consultas de raycast/overlap.
     /// </summary>
     public static class MinimapFloorRasterizer
     {
         [Serializable]
         public struct Settings
         {
-            [Tooltip("World size (meters) of one minimap cell.")]
+            [Tooltip("Tamanho no mundo (metros) de uma célula do minimapa.")]
             public float cellSize;
 
-            [Tooltip("Upper bound for cells per axis; cell size grows automatically for huge modules.")]
+            [Tooltip("Limite de células por eixo; em módulos enormes o tamanho da célula cresce automaticamente.")]
             public int maxCellsPerAxis;
 
-            [Tooltip("Height above the floor where the downward probe ray starts (stays below ceilings and wall tops).")]
+            [Tooltip("Altura acima do piso de onde parte o raio para baixo (fica abaixo do teto e do topo das paredes).")]
             public float probeHeightAboveFloor;
 
-            [Tooltip("Max vertical distance (meters) between a hit and the module floor level to count as floor.")]
+            [Tooltip("Distância vertical máxima (metros) entre o ponto atingido e o nível do piso do módulo para contar como piso.")]
             public float floorTolerance;
 
-            [Tooltip("Minimum hit normal Y to count as a walkable surface (0.6 ~ 53 degrees slope).")]
+            [Tooltip("Valor mínimo do Y da normal para contar como superfície caminhável (0.6 ~ inclinação de 53 graus).")]
             public float minFloorNormalY;
 
-            [Tooltip("Rejects cells whose floor is covered by a wall/pillar collider of the same module.")]
+            [Tooltip("Descarta células cujo piso está coberto por um collider de parede/pilar do mesmo módulo.")]
             public bool rejectCellsInsideWalls;
 
-            [Tooltip("Height above the floor hit used to probe for walls.")]
+            [Tooltip("Altura acima do ponto de piso usada para procurar paredes.")]
             public float wallProbeHeight;
 
-            [Tooltip("Physics layers sampled as floor/walls.")]
+            [Tooltip("Camadas de física amostradas como piso/paredes.")]
             public LayerMask layerMask;
 
             public static Settings Default => new Settings
@@ -59,7 +59,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         private static readonly Collider[] OverlapHits = new Collider[32];
 
         /// <summary>
-        /// Samples the walkable floor of <paramref name="moduleRoot"/>. Returns null when no floor was found.
+        /// Amostra o piso caminhável de <paramref name="moduleRoot"/>. Retorna null quando nenhum piso é encontrado.
         /// </summary>
         public static MinimapFloorGrid Rasterize(Transform moduleRoot, float floorY, bool hasFloorReference, Settings settings)
         {
@@ -75,7 +75,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             int height = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / cellSize));
             Vector2 origin = new Vector2(bounds.min.x, bounds.min.z);
 
-            // Without a ConnectionPoint floor reference, sample the whole vertical span and keep the lowest floor.
+            // Sem a referência de piso de um ConnectionPoint, amostra toda a extensão vertical e fica com o piso mais baixo.
             float referenceY = hasFloorReference ? floorY : bounds.min.y;
             float rayStartY = hasFloorReference ? floorY + settings.probeHeightAboveFloor : bounds.max.y + 0.5f;
             float rayLength = hasFloorReference
@@ -109,8 +109,8 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
 
             if (floorHitCount == 0) return null;
 
-            // Safety net: a convex/hull collider wrapping the whole room would flag every cell as "wall".
-            // In that case the wall test is meaningless, so fall back to the raw floor hits.
+            // Rede de segurança: um collider convexo envolvendo a sala inteira marcaria todas as células como "parede".
+            // Nesse caso o teste de parede não significa nada, então voltamos a usar os pontos de piso brutos.
             if (grid.FilledCount < floorHitCount * 0.1f)
             {
                 for (int z = 0; z < height; z++)
@@ -127,7 +127,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// World AABB of the solid (non-trigger) colliders that belong to the module.
+        /// AABB no mundo dos colliders sólidos (sem triggers) que pertencem ao módulo.
         /// </summary>
         public static bool TryComputeColliderBounds(Transform moduleRoot, out Bounds bounds)
         {
@@ -155,7 +155,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
         }
 
         /// <summary>
-        /// Static level geometry only: skips triggers, moving bodies (enemies, pickups) and runtime door barriers.
+        /// Somente geometria estática do cenário: ignora triggers, corpos móveis (inimigos, coletáveis) e barreiras de porta criadas em runtime.
         /// </summary>
         public static bool IsGeometryCollider(Collider col)
         {
@@ -201,7 +201,7 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 }
                 else
                 {
-                    score = hit.point.y; // Lowest upward-facing surface wins.
+                    score = hit.point.y; // Vence a superfície mais baixa voltada para cima.
                 }
 
                 if (score < bestScore)
