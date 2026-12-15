@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.AchievementDefinition
   achievementId: ACH_GOOD_BOYS_PROTOCOL
   title: Good Boy's Protocol
-  description: Conclua 5 diretrizes do Eptinho.
+  description: Conclua 3 diretrizes do Eptinho.
   icon: {fileID: 21300000, guid: 961d1dfea4244c64095c224103b0078e, type: 3}
   accentColor: {r: 0.75, g: 0.6, b: 1, a: 1}
   category: 3

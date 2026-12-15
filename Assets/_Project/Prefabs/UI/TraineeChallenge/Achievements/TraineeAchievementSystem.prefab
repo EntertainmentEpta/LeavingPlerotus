@@ -134,7 +134,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LeavingPlerotus.TraineeChallenge.Achievements.AchievementToastQueue
   toastPrefab: {fileID: 8998728513938118681, guid: 0ca94f3d117471a49928d3db48cad732, type: 3}
   corner: 3
-  screenMargin: {x: 24, y: 140}
+  screenMargin: {x: 0, y: 0}
   slideDistance: 60
   canvasSortingOrder: 140
   slideDuration: 0.35

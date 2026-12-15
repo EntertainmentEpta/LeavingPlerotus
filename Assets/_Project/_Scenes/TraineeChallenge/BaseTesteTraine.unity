@@ -5238,6 +5238,14 @@ PrefabInstance:
       propertyPath: corner
       value: 3
       objectReference: {fileID: 0}
+    - target: {fileID: 6446369261946109294, guid: 4d1243aa875465c47a3e4ac2bef77f79, type: 3}
+      propertyPath: screenMargin.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6446369261946109294, guid: 4d1243aa875465c47a3e4ac2bef77f79, type: 3}
+      propertyPath: screenMargin.y
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5251,6 +5259,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1416210313461166309, guid: 491b060ca8f21ad48afd3d1e47d73632, type: 3}
+      propertyPath: trackBosses
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1416210313461166309, guid: 491b060ca8f21ad48afd3d1e47d73632, type: 3}
+      propertyPath: trackEliteEnemies
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1755937252993511222, guid: 491b060ca8f21ad48afd3d1e47d73632, type: 3}
       propertyPath: m_Name
       value: OffScreenIndicatorCanvas

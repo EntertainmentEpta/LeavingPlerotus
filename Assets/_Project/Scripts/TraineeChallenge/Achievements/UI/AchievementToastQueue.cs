@@ -9,10 +9,11 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
     /// Fila de exibição dos cards de conquista.
     ///
     /// Regras de discrição (para nunca disputar atenção com as Missões do Eptinho):
-    ///   - Um card por vez, num canto livre do HUD (padrão: inferior esquerdo; o popup do Eptinho fica no
-    ///     superior direito, o tracker de missões na lateral direita e o minimapa no superior esquerdo).
+    ///   - Um card por vez, no canto superior direito (o mesmo das notificações do Eptinho; vida e escudo ficam
+    ///     no inferior esquerdo, essências e ultimate no inferior direito e o minimapa no superior esquerdo).
     ///   - Canvas próprio com sortingOrder abaixo do tracker de missões (150) e do popup do Eptinho (500).
     ///   - Enquanto o popup do Eptinho estiver aberto, o próximo card espera.
+    ///   - Se um popup do Eptinho abrir com um card na tela, o card sai na hora e volta para a frente da fila.
     ///   - Opcionalmente segura os cards durante o combate e os mostra quando a sala fica calma.
     /// A fila só "acorda" quando há card pendente; parada, ela não roda nada.
     /// </summary>
@@ -32,7 +33,7 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
 
         [Header("Posicionamento")]
         [Tooltip("Canto da tela onde o card aparece.")]
-        public ScreenCorner corner = ScreenCorner.BottomLeft;
+        public ScreenCorner corner = ScreenCorner.TopRight;
 
         [Tooltip("Distância (px, referência 1920x1080) da borda da tela.")]
         public Vector2 screenMargin = new Vector2(24f, 140f);
@@ -56,10 +57,16 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         [Tooltip("Segura o card enquanto o popup do Eptinho estiver visível.")]
         public bool waitForEptinhoPopup = true;
 
+        [Tooltip("Tempo máximo esperando o popup do Eptinho fechar antes de exibir o card mesmo assim.")]
+        [Min(0f)] public float maxEptinhoWaitSeconds = 12f;
+
+        [Tooltip("Se um popup do Eptinho abrir enquanto um card está na tela, o card sai na hora e volta para a frente da fila.")]
+        public bool yieldToEptinhoPopup = true;
+
         [Tooltip("Segura o card enquanto o traje detectar combate (SuitHealingSystem.IsInCombat).")]
         public bool holdDuringCombat = true;
 
-        [Tooltip("Tempo máximo segurando um card antes de exibi-lo mesmo assim. " +
+        [Tooltip("Tempo máximo segurando um card por causa do combate antes de exibi-lo mesmo assim. " +
                  "Curto de propósito: a detecção de combate do traje considera inimigos num raio de 25 m e pode demorar a liberar.")]
         [Min(0f)] public float maxHoldSeconds = 4f;
 
@@ -77,17 +84,19 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         }
 
         private readonly Queue<PendingToast> pending = new Queue<PendingToast>();
+        private PendingToast? resumeToast; // Card interrompido pelo Eptinho, exibido de novo antes do resto da fila
         private AchievementService boundService;
         private RectTransform toastLayer;
         private AchievementToastView toastView;
         private Coroutine processRoutine;
+        private bool playFinished;
 
         private void OnEnable()
         {
             TryBindService();
 
             // Retoma cards que ficaram na fila se o componente foi desativado no meio da exibição.
-            if (pending.Count > 0 && processRoutine == null)
+            if ((pending.Count > 0 || resumeToast.HasValue) && processRoutine == null)
             {
                 processRoutine = StartCoroutine(ProcessQueue());
             }
@@ -142,50 +151,96 @@ namespace LeavingPlerotus.TraineeChallenge.Achievements
         {
             EnsureToastView();
 
-            while (pending.Count > 0)
+            while (resumeToast.HasValue || pending.Count > 0)
             {
-                if (!pending.Peek().skipHold) yield return WaitUntilScreenIsCalm();
+                PendingToast current = resumeToast ?? pending.Peek();
+                if (!current.skipHold) yield return WaitUntilScreenIsCalm();
 
-                AchievementDefinition next = pending.Dequeue().definition;
+                if (resumeToast.HasValue) resumeToast = null;
+                else pending.Dequeue();
+
+                AchievementDefinition next = current.definition;
                 if (verboseLogs) Debug.Log($"[Achievements] Exibindo card: {next.title}");
 
                 toastView.gameObject.SetActive(true);
                 toastView.Bind(next);
 
-                Vector2 restPosition = GetRestPosition();
-                Vector2 slideOffset = GetSlideOffset();
-                yield return toastView.Play(restPosition, slideOffset, slideDuration, holdDuration, fadeDuration);
+                // Só cede a vez para popups que abrirem depois do card. Se o popup já estava aberto,
+                // a espera máxima acabou e o card é mostrado mesmo assim (sem ficar num vai e volta).
+                bool canYield = yieldToEptinhoPopup && !current.skipHold && !IsEptinhoPopupVisible();
+
+                playFinished = false;
+                Coroutine play = StartCoroutine(RunPlay(toastView.Play(
+                    GetRestPosition(), GetSlideOffset(), slideDuration, holdDuration, fadeDuration)));
+
+                bool interrupted = false;
+                float nextCheck = 0f;
+                while (!playFinished)
+                {
+                    if (canYield && Time.unscaledTime >= nextCheck)
+                    {
+                        nextCheck = Time.unscaledTime + holdCheckInterval;
+                        if (IsEptinhoPopupVisible())
+                        {
+                            StopCoroutine(play);
+                            interrupted = true;
+                            break;
+                        }
+                    }
+                    yield return null;
+                }
 
                 toastView.gameObject.SetActive(false);
+
+                if (interrupted)
+                {
+                    resumeToast = current;
+                    if (verboseLogs) Debug.Log($"[Achievements] Card interrompido pelo popup do Eptinho, volta para a fila: {next.title}");
+                    continue;
+                }
+
                 if (gapBetweenToasts > 0f) yield return new WaitForSecondsRealtime(gapBetweenToasts);
             }
 
             processRoutine = null;
         }
 
+        private IEnumerator RunPlay(IEnumerator play)
+        {
+            yield return play;
+            playFinished = true;
+        }
+
         /// <summary>
-        /// Espera (com limite) o popup do Eptinho fechar e/ou o combate acabar.
+        /// Espera o popup do Eptinho fechar (até maxEptinhoWaitSeconds) e o combate acabar (até maxHoldSeconds).
         /// </summary>
         private IEnumerator WaitUntilScreenIsCalm()
         {
-            if (!ShouldHoldToast()) yield break;
+            if (!IsPopupBlocking() && !IsCombatBlocking()) yield break;
 
-            if (verboseLogs) Debug.Log($"[Achievements] Card segurado (popup do Eptinho ou combate), no máximo {maxHoldSeconds:0.#}s.");
+            if (verboseLogs) Debug.Log("[Achievements] Card segurado (popup do Eptinho ou combate).");
 
-            float deadline = Time.unscaledTime + maxHoldSeconds;
+            float start = Time.unscaledTime;
             WaitForSecondsRealtime wait = new WaitForSecondsRealtime(holdCheckInterval);
 
-            while (Time.unscaledTime < deadline && ShouldHoldToast())
+            while (true)
             {
+                float elapsed = Time.unscaledTime - start;
+                bool waitPopup = elapsed < maxEptinhoWaitSeconds && IsPopupBlocking();
+                bool waitCombat = elapsed < maxHoldSeconds && IsCombatBlocking();
+                if (!waitPopup && !waitCombat) yield break;
                 yield return wait;
             }
         }
 
-        private bool ShouldHoldToast()
+        private bool IsPopupBlocking()
         {
-            if (waitForEptinhoPopup && IsEptinhoPopupVisible()) return true;
-            if (holdDuringCombat && SuitHealingSystem.Instance != null && SuitHealingSystem.Instance.IsInCombat) return true;
-            return false;
+            return waitForEptinhoPopup && IsEptinhoPopupVisible();
+        }
+
+        private bool IsCombatBlocking()
+        {
+            return holdDuringCombat && SuitHealingSystem.Instance != null && SuitHealingSystem.Instance.IsInCombat;
         }
 
         /// <summary>
