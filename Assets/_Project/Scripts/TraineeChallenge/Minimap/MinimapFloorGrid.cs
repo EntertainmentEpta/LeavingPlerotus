@@ -133,6 +133,102 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             }
         }
 
+        /// <summary>
+        /// Separa o piso em "ilhas" (grupos de células que se tocam, inclusive na diagonal) e apaga as ilhas pequenas e soltas,
+        /// como sobras do mesh de chão fora das paredes. Sempre mantém a maior ilha, as ilhas com pelo menos
+        /// <paramref name="minIslandCells"/> células e as que encostam numa porta (<paramref name="anchorsXZ"/>), para que
+        /// corredores e passagens nunca sumam. Retorna quantas células foram apagadas.
+        /// </summary>
+        public int RemoveSmallIslands(int minIslandCells, Vector2[] anchorsXZ, float anchorRadius)
+        {
+            if (filledCount == 0 || minIslandCells <= 1) return 0;
+
+            int total = width * height;
+            int[] label = new int[total];       // 0 = sem ilha; 1..n = índice da ilha
+            int[] stack = new int[total];
+            var sizes = new System.Collections.Generic.List<int> { 0 };
+
+            for (int start = 0; start < total; start++)
+            {
+                if (!cells[start] || label[start] != 0) continue;
+
+                int id = sizes.Count;
+                int size = 0;
+                int top = 0;
+                stack[top++] = start;
+                label[start] = id;
+
+                while (top > 0)
+                {
+                    int idx = stack[--top];
+                    size++;
+                    int cx = idx % width;
+                    int cz = idx / width;
+
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        int nz = cz + dz;
+                        if (nz < 0 || nz >= height) continue;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = cx + dx;
+                            if (nx < 0 || nx >= width) continue;
+                            int n = nz * width + nx;
+                            if (!cells[n] || label[n] != 0) continue;
+                            label[n] = id;
+                            stack[top++] = n;
+                        }
+                    }
+                }
+
+                sizes.Add(size);
+            }
+
+            int islandCount = sizes.Count - 1;
+            if (islandCount <= 1) return 0;
+
+            bool[] keep = new bool[sizes.Count];
+            int largest = 1;
+            for (int i = 1; i < sizes.Count; i++)
+            {
+                if (sizes[i] > sizes[largest]) largest = i;
+                if (sizes[i] >= minIslandCells) keep[i] = true;
+            }
+            keep[largest] = true;
+
+            // Ilhas que encostam numa porta ficam: são a ligação da sala com o resto do mapa.
+            if (anchorsXZ != null && anchorsXZ.Length > 0)
+            {
+                int radiusCells = Mathf.Max(1, Mathf.CeilToInt(anchorRadius / cellSize));
+                for (int a = 0; a < anchorsXZ.Length; a++)
+                {
+                    int ax = Mathf.FloorToInt((anchorsXZ[a].x - originXZ.x) / cellSize);
+                    int az = Mathf.FloorToInt((anchorsXZ[a].y - originXZ.y) / cellSize);
+                    for (int z = az - radiusCells; z <= az + radiusCells; z++)
+                    {
+                        if (z < 0 || z >= height) continue;
+                        for (int x = ax - radiusCells; x <= ax + radiusCells; x++)
+                        {
+                            if (x < 0 || x >= width) continue;
+                            int id = label[z * width + x];
+                            if (id != 0) keep[id] = true;
+                        }
+                    }
+                }
+            }
+
+            int removed = 0;
+            for (int i = 0; i < total; i++)
+            {
+                int id = label[i];
+                if (id == 0 || keep[id]) continue;
+                cells[i] = false;
+                filledCount--;
+                removed++;
+            }
+            return removed;
+        }
+
         private int CountNeighbors(bool[] source, int x, int z)
         {
             int count = 0;

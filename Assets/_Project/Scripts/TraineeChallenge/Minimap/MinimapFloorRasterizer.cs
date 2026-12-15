@@ -42,6 +42,12 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             [Tooltip("Camadas de física amostradas como piso/paredes.")]
             public LayerMask layerMask;
 
+            [Tooltip("Mantém no minimapa os pedaços de chão soltos (sobras do mesh fora das paredes). Desmarcado = esses pedaços são apagados.")]
+            public bool keepDetachedFloorIslands;
+
+            [Tooltip("Área mínima (m²) para um pedaço de chão solto continuar no minimapa. A maior área da sala e as que encostam numa porta sempre ficam. 0 = usa 3 m².")]
+            public float minIslandArea;
+
             public static Settings Default => new Settings
             {
                 cellSize = 0.5f,
@@ -51,9 +57,14 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
                 minFloorNormalY = 0.6f,
                 rejectCellsInsideWalls = true,
                 wallProbeHeight = 1.0f,
-                layerMask = ~0
+                layerMask = ~0,
+                keepDetachedFloorIslands = false,
+                minIslandArea = DefaultMinIslandArea
             };
         }
+
+        private const float DefaultMinIslandArea = 3f;
+        private const float DoorAnchorRadius = 1.5f;
 
         private static readonly RaycastHit[] RayHits = new RaycastHit[32];
         private static readonly Collider[] OverlapHits = new Collider[32];
@@ -123,7 +134,30 @@ namespace LeavingPlerotus.TraineeChallenge.Minimap
             }
 
             grid.Smooth();
+
+            if (!settings.keepDetachedFloorIslands)
+                RemoveDetachedIslands(moduleRoot, grid, settings);
+
             return grid.FilledCount > 0 ? grid : null;
+        }
+
+        /// <summary>
+        /// Apaga do minimapa os pedaços de chão pequenos e soltos. O chão do jogo não é alterado; só o desenho do mapa.
+        /// </summary>
+        private static void RemoveDetachedIslands(Transform moduleRoot, MinimapFloorGrid grid, Settings settings)
+        {
+            float minArea = settings.minIslandArea > 0f ? settings.minIslandArea : DefaultMinIslandArea;
+            int minCells = Mathf.CeilToInt(minArea / (grid.cellSize * grid.cellSize));
+
+            ConnectionPoint[] doors = moduleRoot.GetComponentsInChildren<ConnectionPoint>(false);
+            Vector2[] anchors = new Vector2[doors.Length];
+            for (int i = 0; i < doors.Length; i++)
+            {
+                Vector3 p = doors[i].transform.position;
+                anchors[i] = new Vector2(p.x, p.z);
+            }
+
+            grid.RemoveSmallIslands(minCells, anchors, DoorAnchorRadius);
         }
 
         /// <summary>
