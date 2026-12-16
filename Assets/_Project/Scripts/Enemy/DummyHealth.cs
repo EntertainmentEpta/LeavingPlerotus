@@ -837,6 +837,8 @@ public class DummyHealth : MonoBehaviour
         TryAddBehaviours<BismutadoProceduralAnimation>(root, outList);
         TryAddBehaviours<GolemProceduralAnimation>(root, outList);
         TryAddBehaviours<SpiderProceduralAnimation>(root, outList);
+        TryAddBehaviours<Nexugo_AI>(root, outList);
+        TryAddBehaviours<NexugoFragment_AI>(root, outList);
     }
 
     private static void TryAddBehaviours<T>(GameObject root, List<Behaviour> outList) where T : Behaviour
@@ -1384,6 +1386,8 @@ public class DummyHealth : MonoBehaviour
         if (TryGetComponent<Geobionte_AI>(out var geo)) { geo.chaseSpeed *= factor; geo.seekSpeed *= factor; geo.wanderSpeed *= factor; }
         if (TryGetComponent<Golem_AI>(out var golem)) { golem.moveSpeed *= factor; }
         if (TryGetComponent<Spider_AI>(out var spider)) { spider.moveSpeed *= factor; }
+        if (TryGetComponent<Nexugo_AI>(out var nexugo)) { nexugo.moveSpeed *= factor; nexugo.lungeSpeed *= factor; }
+        if (TryGetComponent<NexugoFragment_AI>(out var nexugoFrag)) { nexugoFrag.moveSpeed *= factor; nexugoFrag.fleeSpeed *= factor; }
         if (TryGetComponent<GoblinAI_Transform>(out var goblin)) { goblin.chaseSpeed *= factor; goblin.fleeSpeed *= factor; goblin.strafeSpeed *= factor; }
         if (TryGetComponent<ShardSwarm_AI>(out var swarm)) { swarm.moveSpeed *= factor; }
         if (TryGetComponent<MagicStone_AI>(out var stone)) { stone.moveSpeed *= factor; }
