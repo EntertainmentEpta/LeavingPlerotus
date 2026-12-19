@@ -443,7 +443,7 @@ MonoBehaviour:
   espinhoPrefab: {fileID: 2988646942043275965, guid: b7140d41c98fbac4086c980884f274ed, type: 3}
   cristalPrefab: {fileID: 4472762181640442788, guid: 52c154812eedc6740a32e37b42fcaa72, type: 3}
   offsetAlturaFinal: -0.1
-  tempoEntreAtaques: 6
+  tempoEntreAtaques: 3.4
   raioDaPrisao: 2
   profundidadeSpawn: 4
   tempoEmergindo: 0.5

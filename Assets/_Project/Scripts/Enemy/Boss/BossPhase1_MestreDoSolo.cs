@@ -32,7 +32,7 @@ public class BossPhase1_MestreDoSolo : MonoBehaviour
 
     [Header("Configurações de Combate")]
     public float offsetAlturaFinal = -1.5f;
-    public float tempoEntreAtaques = 1f;
+    public float tempoEntreAtaques = 3.4f;
     public float raioDaPrisao = 10f;
     public float profundidadeSpawn = 4f;
     public float tempoEmergindo = 0.5f;
@@ -346,35 +346,38 @@ public class BossPhase1_MestreDoSolo : MonoBehaviour
     // =====================================================
     private IEnumerator RotinaDeAtaquesFase1()
     {
+        bool preferPrison = true;
         yield return new WaitForSeconds(tempoEntreAtaques);
 
-        while (phase1Ativa)
+        while (phase1Ativa && bossController != null)
         {
-            if (bossController != null && bossController.CanInitiateAction && !atacando)
+            if (!bossController.CanInitiateAction || bossController.OverrideMovement || atacando)
             {
-                int ataqueSorteado = Random.Range(0, 3);
-
-                if (ataqueSorteado == 0 && !ExistemPilaresNaCena() && pilarPrefab != null)
-                {
-                    yield return StartCoroutine(Ataque_Prisao(pilarPrefab, false));
-                    if (phase1Ativa && mobSpawner != null) mobSpawner.SpawnWave(BossPhase1_MobSpawner.WaveType.PostPrison_Pillar);
-                }
-                else if (ataqueSorteado == 1 && !ExistemPilaresNaCena() && espinhoPrefab != null)
-                {
-                    yield return StartCoroutine(Ataque_Prisao(espinhoPrefab, true));
-                    if (phase1Ativa && mobSpawner != null) mobSpawner.SpawnWave(BossPhase1_MobSpawner.WaveType.PostPrison_Spike);
-                }
-                else
-                {
-                    // Na Fase 1 (Casulo estacionário), conjura o Raio de Stun do Céu (nunca Stomp invisível nem recuo sem NavMesh!)
-                    bossController.PerformGolemStunCast(stunRadius: 4.5f, stunDuration: 2.0f, telegraphTime: 0.70f);
-                    while (phase1Ativa && bossController != null && !bossController.CanInitiateAction)
-                    {
-                        yield return null;
-                    }
-                }
+                yield return null;
+                continue;
             }
-            yield return new WaitForSeconds(tempoEntreAtaques);
+
+            // A janela entre a prisão e o raio permite procurar uma rota de fuga.
+            if (preferPrison && (pilarPrefab || espinhoPrefab) && !ExistemPilaresNaCena())
+            {
+                bool spikes = !pilarPrefab || (espinhoPrefab && Random.value < 0.5f);
+                yield return StartCoroutine(Ataque_Prisao(spikes ? espinhoPrefab : pilarPrefab, spikes));
+                if (!phase1Ativa) yield break;
+                if (mobSpawner != null)
+                    mobSpawner.SpawnWave(spikes ? BossPhase1_MobSpawner.WaveType.PostPrison_Spike
+                                                : BossPhase1_MobSpawner.WaveType.PostPrison_Pillar);
+                preferPrison = false;
+                yield return new WaitForSeconds(tempoEntreAtaques * 0.65f);
+            }
+            else
+            {
+                bossController.PerformGolemStunCast(stunRadius: 4.5f, stunDuration: 2f, telegraphTime: 0.95f);
+                while (phase1Ativa && bossController != null && !bossController.CanInitiateAction)
+                    yield return null;
+
+                preferPrison = true;
+                yield return new WaitForSeconds(tempoEntreAtaques);
+            }
         }
     }
 
