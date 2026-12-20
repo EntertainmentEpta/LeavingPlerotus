@@ -27,6 +27,10 @@ using System.IO;
 /// </summary>
 public class SaveManager : MonoBehaviour
 {
+    // Na arena, morte e reinicio de treino nao devem gravar ou apagar o slot da campanha.
+    private static bool IsBossPractice =>
+        UnityEngine.SceneManagement.SceneManager.GetActiveScene().path == "Assets/_Project/_Scenes/BossArena.unity";
+
     private static SaveManager _instance;
     public static SaveManager instance
     {
@@ -75,6 +79,7 @@ public class SaveManager : MonoBehaviour
 
     public static void CheckLegacyMigration()
     {
+        if (IsBossPractice) return;
         try
         {
             string legacyPath = Path.Combine(Application.persistentDataPath, LegacySaveFileName);
@@ -191,6 +196,7 @@ public class SaveManager : MonoBehaviour
     /// </summary>
     public void SavePersistentData()
     {
+        if (IsBossPractice) return;
         GameObject player = GameManager.instance?.currentPlayer;
         
         // Se houver um player ativo, sincroniza suas propriedades no CachedData antes de salvar
@@ -800,6 +806,7 @@ public class SaveManager : MonoBehaviour
     /// </summary>
     public static void RestartGameFromZero()
     {
+        if (IsBossPractice) return;
         Debug.Log($"[SAVE] 🔄 Reiniciando jogo 100% do zero no Slot {ActiveSlot}...");
 
         // 1. Fecha qualquer diálogo ativo e cancela rotinas de digitação

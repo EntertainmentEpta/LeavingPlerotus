@@ -750,6 +750,10 @@ public class BossController : MonoBehaviour
     private readonly List<string> recentAttackHistory = new List<string>(3);
     private float closeRangeStayTimer = 0f;
     private float farRangeStayTimer = 0f;
+    private float orbitTime;
+    private Rigidbody trackedPlayerBody;
+    private float nextFastRecoveryTime;
+    private float punishWindowEndTime;
     private float phase2SpellCooldownEndTime = 0f;
     private float phase2SpikeLineCooldownEndTime = 0f;
     private float phase2PullCooldownEndTime = 0f;
@@ -1006,6 +1010,7 @@ public class BossController : MonoBehaviour
 
     void OnDisable()
     {
+        if (skyStunMarker != null || skyStunVfx != null) InterruptActiveCombatActions();
         // Se o Boss já está morto, a Tela de Vitória assumiu. Não despause o jogo!
         if (CurrentState == BossState.Dead) return;
 
@@ -1337,8 +1342,22 @@ public class BossController : MonoBehaviour
     /// Interrompe de forma limpa qualquer ataque/combo/teleporte em andamento (usado em Stun, Troca de Fase e Morte).
     /// Garante que nenhuma flag ou agente fique travado fora do NavMesh.
     /// </summary>
+    // O aviso existe fora da hierarquia do boss. StopCoroutine pode interromper o
+    // ataque sem executar o finally, por isso o dono cancela o aviso explicitamente.
+    private GameObject skyStunMarker;
+    private GolemSkyStunVFX skyStunVfx;
+
+    private void CancelSkyStunTelegraph()
+    {
+        if (skyStunMarker != null) Destroy(skyStunMarker);
+        if (skyStunVfx != null) skyStunVfx.CancelAnticipation();
+        skyStunMarker = null;
+        skyStunVfx = null;
+    }
+
     private void InterruptActiveCombatActions()
     {
+        CancelSkyStunTelegraph();
         if (activeActionCoroutine != null)
         {
             StopCoroutine(activeActionCoroutine);
@@ -1355,6 +1374,8 @@ public class BossController : MonoBehaviour
             hitstopCoroutine = null;
             hasSavedPreHitstopAnimSpeed = false;
         }
+        orbitTime = closeRangeStayTimer = farRangeStayTimer = 0f;
+        nextFastRecoveryTime = punishWindowEndTime = 0f;
 
         isAttacking = false;
         isRecovering = false;
@@ -2420,7 +2441,7 @@ public class BossController : MonoBehaviour
         // Só reage defensivamente quando está livre (não interrompe ataques, canalizações nem Taunt!) e fora de cooldown
         if (!CanInitiateAction || isAttacking || isCastingSpell || phase3IsChannelingBurrow || phase3IsTaunting)
             return damage;
-        if (Time.time < phase3DefensiveReactionCooldownEndTime)
+        if (Time.time < punishWindowEndTime || Time.time < phase3DefensiveReactionCooldownEndTime)
             return damage;
 
         float distToPlayer = playerTransform != null
@@ -2870,9 +2891,7 @@ public class BossController : MonoBehaviour
 
     private IEnumerator SpellFreezeRoutine(float duration)
     {
-        if (agent == null) yield break;
-
-        float baseNavSpeed = GetEffectiveMoveSpeed(sprinting: false);
+        if (agent == null || !agent.enabled || !agent.isOnNavMesh) yield break;
 
         // Congela 100% a movimentação do NavMeshAgent durante o feitiço
         agent.speed = 0f;
@@ -3035,9 +3054,7 @@ public class BossController : MonoBehaviour
     {
         isCastingSpell = true;
         bool prevUpdateRotation = true;
-        GameObject marker = null;
-        GolemSkyStunVFX skyVfx = null;
-        bool impacted = false;
+        int castPhase = CurrentPhase;
 
         if (agent != null && agent.enabled)
         {
@@ -3084,8 +3101,8 @@ public class BossController : MonoBehaviour
 
             if (showGroundTelegraphs && stunMarkerPrefab != null)
             {
-                marker = Instantiate(stunMarkerPrefab, groundPos + Vector3.up * 0.06f, Quaternion.Euler(90, 0, 0));
-                marker.transform.localScale = new Vector3(stunRadius * 2f, stunRadius * 2f, 1f);
+                skyStunMarker = Instantiate(stunMarkerPrefab, groundPos + Vector3.up * 0.06f, Quaternion.Euler(90, 0, 0));
+                skyStunMarker.transform.localScale = new Vector3(stunRadius * 2f, stunRadius * 2f, 1f);
             }
 
             // Usa exatamente o mesmo VFX cinematográfico do Golem (marca limpa no chão + fio guia + feixe do céu + cratera de impacto)
@@ -3093,11 +3110,11 @@ public class BossController : MonoBehaviour
             Color bossStunColor = new Color(0.68f, 0.24f, 0.98f, 1f);
             if (beamTemplate != null)
             {
-                skyVfx = beamTemplate.SpawnSkyStunAnticipation(groundPos, stunRadius, effTelegraph, bossStunColor);
+                skyStunVfx = beamTemplate.SpawnSkyStunAnticipation(groundPos, stunRadius, effTelegraph, bossStunColor);
             }
             else
             {
-                skyVfx = GolemSkyStunVFX.SpawnAnticipation(
+                skyStunVfx = GolemSkyStunVFX.SpawnAnticipation(
                     groundPos,
                     stunRadius,
                     effTelegraph,
@@ -3115,7 +3132,7 @@ public class BossController : MonoBehaviour
             float elapsed = 0f;
             while (elapsed < effTelegraph)
             {
-                if (IsDead || IsStunned) yield break;
+                if (IsDead || IsStunned || CurrentPhase != castPhase || skyStunVfx == null || !skyStunVfx.IsAnticipating) yield break;
 
                 elapsed += Time.deltaTime;
                 if (playerTransform == null) playerTransform = FindPlayerTransform();
@@ -3128,13 +3145,13 @@ public class BossController : MonoBehaviour
                     Vector3 movedFlat = Vector3.MoveTowards(flatCur, flatDes, 6.2f * Time.deltaTime);
                     groundPos = ResolveGroundPosition(new Vector3(movedFlat.x, desired.y, movedFlat.z), desired.y);
 
-                    if (skyVfx != null) skyVfx.UpdateTargetPosition(groundPos);
-                    if (marker != null) marker.transform.position = groundPos + Vector3.up * 0.06f;
+                    skyStunVfx.UpdateTargetPosition(groundPos);
+                    if (skyStunMarker != null) skyStunMarker.transform.position = groundPos + Vector3.up * 0.06f;
                 }
                 else if (!locked)
                 {
                     locked = true;
-                    if (skyVfx != null) skyVfx.MarkLockedOn();
+                    skyStunVfx.MarkLockedOn();
                 }
 
                 // Boss permanece 100% parado e sem girar durante todo o CastSpell!
@@ -3146,16 +3163,12 @@ public class BossController : MonoBehaviour
                 yield return null;
             }
 
-            if (marker != null) { Destroy(marker); marker = null; }
-            if (IsDead || IsStunned) yield break;
+            if (skyStunMarker != null) { Destroy(skyStunMarker); skyStunMarker = null; }
+            if (IsDead || IsStunned || CurrentPhase != castPhase || skyStunVfx == null || !skyStunVfx.IsAnticipating) yield break;
 
             // Impacto sincronizado: feixe do céu + cratera/marca persistente no chão + som + stun na área exata
-            impacted = true;
-            if (skyVfx != null)
-            {
-                skyVfx.TriggerImpact();
-                skyVfx = null;
-            }
+            skyStunVfx.TriggerImpact();
+            skyStunVfx = null;
             if (stompSound != null) PlaySound(stompSound, 0.85f, 1.05f, 1.18f);
             else if (bossAudio != null) bossAudio.PlaySpellCast();
 
@@ -3192,8 +3205,7 @@ public class BossController : MonoBehaviour
         }
         finally
         {
-            if (marker != null) Destroy(marker);
-            if (!impacted && skyVfx != null) skyVfx.CancelAnticipation();
+            CancelSkyStunTelegraph();
 
             isCastingSpell = false;
             activeActionCoroutine = null;
@@ -3975,7 +3987,7 @@ public class BossController : MonoBehaviour
 
         // Calcula 3 pontos em leque (ou 5 no Frenesi < 16% HP!) — todos legíveis no chão, com dano direto e refletíveis!
         Vector3 mainTarget = playerTransform != null
-            ? ResolveGroundPosition(playerTransform.position, playerTransform.position.y)
+            ? PredictGroundTarget(0.34f, 2.4f)
             : ResolveGroundPosition(transform.position + transform.forward * 6.5f, transform.position.y);
 
         Vector3 toTarget = Vector3.ProjectOnPlane(mainTarget - transform.position, Vector3.up);
@@ -4052,8 +4064,7 @@ public class BossController : MonoBehaviour
             isRecovering = false;
             isCastingSpell = false;
             activeActionCoroutine = null;
-            globalActionCooldownEndTime = Time.time + (phase3FrenzyActivated ? 1.05f : 1.30f);
-            meleeTimer = Mathf.Max(meleeTimer, phase3FrenzyActivated ? 1.00f : 1.25f);
+            SetAttackRecovery(phase3FrenzyActivated ? 1.05f : 1.30f, canChain: true);
             if (agent != null && agent.enabled)
             {
                 agent.updateRotation = true;
@@ -4370,7 +4381,7 @@ public class BossController : MonoBehaviour
         activeActionCoroutine = StartCoroutine(Phase3AcidBreathSweepRoutine());
     }
 
-    private IEnumerator Phase3AcidBreathSweepRoutine()
+    private IEnumerator Phase3AcidBreathSweepRoutine(float orbitSide = 0f)
     {
         if (!CanInitiateAction) yield break;
 
@@ -4436,12 +4447,26 @@ public class BossController : MonoBehaviour
 
             if (bossAudio != null) bossAudio.PlayRoarOrPhaseTransition();
 
+            // Escolhe o lado uma única vez e mostra o início da varredura durante a carga.
+            const float halfSweepAngle = 58f;
+            float sweepDirSign = orbitSide != 0f ? -orbitSide : (UnityEngine.Random.value < 0.5f ? 1f : -1f);
+            Vector3 centerFwd = transform.forward;
             float cElap = 0f;
             while (cElap < chargeTime)
             {
                 if (IsDead || IsStunned) yield break;
                 cElap += Time.deltaTime;
-                if (cElap < chargeTime * 0.65f) HandleRotationSmooth(turnSmoothSpeed * 1.6f);
+                if (cElap < chargeTime * 0.65f)
+                {
+                    HandleRotationSmooth(turnSmoothSpeed * 1.6f);
+                    centerFwd = transform.forward;
+                }
+                else
+                {
+                    float windup = Mathf.InverseLerp(0.65f, 1f, cElap / chargeTime);
+                    transform.rotation = Quaternion.AngleAxis(-halfSweepAngle * sweepDirSign * windup, Vector3.up)
+                        * Quaternion.LookRotation(centerFwd, Vector3.up);
+                }
                 if (chargeOrb != null)
                 {
                     chargeOrb.transform.position = GetPhase3MouthSpawnPos(transform.forward);
@@ -4454,16 +4479,14 @@ public class BossController : MonoBehaviour
             if (chargeOrb != null) { Destroy(chargeOrb); chargeOrb = null; activePhase3TempVfx = null; }
 
             // Cria o jato contínuo de spray ácido + fumaça que varre 116° com ALCANCE LONGO (18.5m)!
-            Vector3 centerFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            centerFwd = Vector3.ProjectOnPlane(centerFwd, Vector3.up);
             if (centerFwd.sqrMagnitude < 0.001f) centerFwd = Vector3.forward;
             centerFwd.Normalize();
 
             const float sweepRange = 18.5f;
-            const float halfSweepAngle = 58f;
             float sweepDuration = phase3FrenzyActivated ? 1.15f : 1.38f;
-            float sweepDirSign = (UnityEngine.Random.value < 0.5f) ? 1f : -1f;
 
-            breathObj = CreateAcidBreathJetObject(GetPhase3MouthSpawnPos(centerFwd), Quaternion.LookRotation(centerFwd, Vector3.up), sweepRange);
+            breathObj = CreateAcidBreathJetObject(GetPhase3MouthSpawnPos(transform.forward), transform.rotation, sweepRange);
             activePhase3TempVfx = breathObj;
             if (acidSpitSound != null) PlayAcidSpitSound();
             else if (bossAudio != null) bossAudio.PlayAcidSpit();
@@ -8007,8 +8030,6 @@ public class BossController : MonoBehaviour
         }
         isInRefractionSequence = false;
         recentAttackHistory.Clear();
-        closeRangeStayTimer = 0f;
-        farRangeStayTimer = 0f;
 
         InterruptActiveCombatActions();
         if (transitionInvulnCoroutine != null)
@@ -8241,8 +8262,87 @@ public class BossController : MonoBehaviour
     // COMBATE
     // =====================================================
 
+    // Um ataque leve pode acelerar o golpe seguinte. Os finalizadores sempre deixam uma abertura.
+    private void SetAttackRecovery(float fullDelay, bool canChain)
+    {
+        bool fast = canChain && Time.time >= nextFastRecoveryTime && !OverrideMovement && !IsStunned && !IsDead;
+        float delay = fast ? (phase3FrenzyActivated ? 0.45f : 0.62f) : fullDelay;
+        if (fast) nextFastRecoveryTime = Time.time + 6f;
+        else punishWindowEndTime = Time.time + Mathf.Min(0.85f, delay);
+        meleeTimer = delay;
+        globalActionCooldownEndTime = Time.time + delay;
+    }
+
+    // Fixar o alvo antes do aviso para que o jogador possa escapar mudando de rumo.
+    private Vector3 PredictGroundTarget(float seconds, float maxLead)
+    {
+        Vector3 pos = playerTransform.position;
+        Rigidbody body = playerTransform.GetComponentInParent<Rigidbody>();
+        if (body == null) return ResolveGroundPosition(pos, pos.y);
+
+        Vector3 velocity = Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up);
+        Vector3 lead = Vector3.ClampMagnitude(velocity * seconds, maxLead);
+        if (lead.sqrMagnitude > 0.01f && NavMesh.SamplePosition(pos, out NavMeshHit origin, 1.5f, NavMesh.AllAreas)
+            && !NavMesh.Raycast(origin.position, origin.position + lead, out _, NavMesh.AllAreas))
+            return ResolveGroundPosition(origin.position + lead, pos.y);
+        return ResolveGroundPosition(pos, pos.y);
+    }
+
+    // Sinal positivo = contorno no sentido do eixo direito do boss olhando para o jogador.
+    // Um dash isolado não basta. Inverter o sentido zera a leitura anterior.
+    private static float ObserveOrbit(float memory, float lateral, float speed, float dt)
+    {
+        if (speed > 12f || Mathf.Abs(lateral) < Mathf.Max(2f, speed * 0.7f))
+            return Mathf.MoveTowards(memory, 0f, 3f * dt);
+
+        if (memory * lateral < 0f) memory = 0f;
+        return Mathf.Clamp(memory + Mathf.Sign(lateral) * dt, -1.5f, 1.5f);
+    }
+
+    private bool TryCounterOrbit(float distance)
+    {
+        if (Mathf.Abs(orbitTime) < 1.2f || distance < 4f || distance > 16f) return false;
+        float side = Mathf.Sign(orbitTime);
+        if (CurrentPhase == 2 && enableSharpBlurTeleport && Time.time >= nextTeleportAllowedTime
+            && !recentAttackHistory.Contains("P2_Teleport") && !WasRecentlyUsed("P2_Spin360"))
+        {
+            nextTeleportAllowedTime = Time.time + Mathf.Max(3.5f, teleportCooldown);
+            RecordAttackChoice("P2_Teleport");
+            activeActionCoroutine = StartCoroutine(SharpBlurTeleportRoutine(side));
+        }
+        else if (CurrentPhase == 3 && Time.time >= phase3BreathCooldownEndTime
+            && !recentAttackHistory.Contains("P3_Breath"))
+        {
+            RecordAttackChoice("P3_Breath");
+            activeActionCoroutine = StartCoroutine(Phase3AcidBreathSweepRoutine(side));
+        }
+        else return false;
+
+        orbitTime = farRangeStayTimer = 0f;
+        return true;
+    }
+
     private void HandleCombatUpdate()
     {
+        bool trackPlayer = playerTransform != null && CurrentPhase != 1 && !IsInvisible && !isInRefractionSequence;
+        float distToPlayer = trackPlayer
+            ? Vector3.ProjectOnPlane(playerTransform.position - transform.position, Vector3.up).magnitude
+            : 0f;
+
+        // Medir a distância enquanto o ataque continua, sem interromper a animação.
+        if (trackPlayer && !isInvulnerableDuringTransition && !isTeleporting && !phase3IsChannelingBurrow)
+        {
+            float dt = Time.deltaTime;
+            closeRangeStayTimer = Mathf.Clamp(closeRangeStayTimer + (distToPlayer <= 4.2f ? dt : -2f * dt), 0f, 4f);
+            farRangeStayTimer = Mathf.Clamp(farRangeStayTimer + (distToPlayer >= 8.5f ? dt : -2f * dt), 0f, 4f);
+            if (trackedPlayerBody == null) trackedPlayerBody = playerTransform.GetComponentInParent<Rigidbody>();
+            Vector3 velocity = trackedPlayerBody != null
+                ? Vector3.ProjectOnPlane(trackedPlayerBody.linearVelocity, Vector3.up) : Vector3.zero;
+            Vector3 tangent = Vector3.Cross(Vector3.up, playerTransform.position - transform.position).normalized;
+            orbitTime = ObserveOrbit(orbitTime, Vector3.Dot(velocity, tangent), velocity.magnitude, dt);
+        }
+        else orbitTime = 0f;
+
         if (!CanInitiateAction || OverrideMovement)
         {
             if (agent != null && agent.enabled && agent.isOnNavMesh)
@@ -8258,51 +8358,13 @@ public class BossController : MonoBehaviour
             }
             return;
         }
-
-        // Se o player não existir, cancela a perseguição de combate
-        if (playerTransform == null) return;
-
-        // Na Fase 1 (Casulo) OU durante a Caçada dos Espelhos (Refração), o Diretor padrão não interfere!
-        if (CurrentPhase == 1 || IsInvisible || isInRefractionSequence) return;
-
-        // SE O BOSS ESTIVER EXECUTANDO QUALQUER ATAQUE, RECUPERAÇÃO, MAGIA OU COMBO,
-        // NUNCA SOBREPÕE NEM CANCELA! TRAVA ROTAÇÃO E MOVIMENTO IMEDIATAMENTE!
-        if (!CanInitiateAction || isAttacking || isRecovering || isCastingSpell || isExecutingCombo)
-        {
-            if (agent != null && agent.enabled && agent.isOnNavMesh)
-            {
-                agent.isStopped = true;
-                agent.velocity = Vector3.zero;
-            }
-            return;
-        }
-
-        float distToPlayer = Vector3.Distance(
-            new Vector3(transform.position.x, 0f, transform.position.z),
-            new Vector3(playerTransform.position.x, 0f, playerTransform.position.z));
+        if (!trackPlayer) return;
 
         // Orientação suave sem disputar com o NavMeshAgent: quando perto ou parado, giramos manualmente; longe andando, o agente guia o caminho!
         bool manualFacing = distToPlayer <= 6.5f || agent == null || !agent.enabled || !agent.isOnNavMesh || agent.isStopped;
         if (manualFacing)
         {
             HandleRotation();
-        }
-
-        // Memória de zona do jogador (evita spam cego e reage ao posicionamento real!)
-        if (distToPlayer <= 4.2f)
-        {
-            closeRangeStayTimer += Time.deltaTime;
-            farRangeStayTimer = 0f;
-        }
-        else if (distToPlayer >= 8.5f)
-        {
-            farRangeStayTimer += Time.deltaTime;
-            closeRangeStayTimer = 0f;
-        }
-        else
-        {
-            closeRangeStayTimer = Mathf.Max(0f, closeRangeStayTimer - Time.deltaTime * 1.5f);
-            farRangeStayTimer = Mathf.Max(0f, farRangeStayTimer - Time.deltaTime * 1.5f);
         }
 
         // === DIRETOR DE COMBATE UNIFICADO POR ZONAS DE DISTÂNCIA ===
@@ -8360,13 +8422,33 @@ public class BossController : MonoBehaviour
     /// </summary>
     private bool TryExecutePhase2DirectorAction(float distToPlayer)
     {
+        if (TryCounterOrbit(distToPlayer)) return true;
         bool canCastGeometric = Time.time >= phase2SpellCooldownEndTime;
         bool canTeleport = enableSharpBlurTeleport && Time.time >= nextTeleportAllowedTime;
+
+        if (distToPlayer >= 8.5f && farRangeStayTimer >= 2.4f)
+        {
+            farRangeStayTimer = 0f;
+            if (Time.time >= phase2SpikeLineCooldownEndTime && !recentAttackHistory.Contains("P2_SpikeLine"))
+            {
+                phase2SpikeLineCooldownEndTime = Time.time + 14f;
+                RecordAttackChoice("P2_SpikeLine");
+                PerformBossSpikeLine();
+                return true;
+            }
+            if (canTeleport && !recentAttackHistory.Contains("P2_Teleport"))
+            {
+                nextTeleportAllowedTime = Time.time + Mathf.Max(3.5f, teleportCooldown);
+                RecordAttackChoice("P2_Teleport");
+                activeActionCoroutine = StartCoroutine(SharpBlurTeleportRoutine());
+                return true;
+            }
+        }
 
         // ZONA 1 — PERTO (<= 5.2m graças aos braços elásticos da Fase 2!): Pés plantados em Combo 1-2 ou Giro 360°!
         if (distToPlayer <= 5.2f)
         {
-            if (closeRangeStayTimer >= 3.4f && !WasRecentlyUsed("P2_Spin360"))
+            if (closeRangeStayTimer >= 2.2f && !WasRecentlyUsed("P2_Spin360"))
             {
                 closeRangeStayTimer = 0f;
                 RecordAttackChoice("P2_Spin360");
@@ -8375,7 +8457,7 @@ public class BossController : MonoBehaviour
             }
 
             float rClose = UnityEngine.Random.value;
-            if (!WasRecentlyUsed("P2_Spin360") && rClose < 0.38f)
+            if (!WasRecentlyUsed("P2_Spin360") && (rClose < 0.38f || WasRecentlyUsed("P2_Combo12")))
             {
                 RecordAttackChoice("P2_Spin360");
                 activeActionCoroutine = StartCoroutine(BossSpin360Routine());
@@ -8508,6 +8590,24 @@ public class BossController : MonoBehaviour
             return true;
         }
 
+        if (TryCounterOrbit(distToPlayer)) return true;
+        if (distToPlayer >= 8.5f && farRangeStayTimer >= 2.4f)
+        {
+            farRangeStayTimer = 0f;
+            if (Time.time >= phase3LungeCooldownEndTime && !recentAttackHistory.Contains("P3_Lunge"))
+            {
+                RecordAttackChoice("P3_Lunge");
+                PerformPhase3VineLunge();
+                return true;
+            }
+            if (Time.time >= phase3ChasingRootsCooldownEndTime && !recentAttackHistory.Contains("P3_ChasingRoots"))
+            {
+                RecordAttackChoice("P3_ChasingRoots");
+                PerformPhase3ChasingRootsAoE();
+                return true;
+            }
+        }
+
         // ZONA 1 — PERTO (<= 6.0m)
         if (distToPlayer <= 6.0f)
         {
@@ -8520,7 +8620,7 @@ public class BossController : MonoBehaviour
             }
 
             // Se o player ficar colado muito tempo, Boss submerge em Burrow Surpresa ou varre com Sopro Ácido!
-            if (closeRangeStayTimer >= 3.6f && Time.time >= phase3BurrowCooldownEndTime && !WasRecentlyUsed("P3_Burrow"))
+            if (closeRangeStayTimer >= 2.4f && Time.time >= phase3BurrowCooldownEndTime && !WasRecentlyUsed("P3_Burrow"))
             {
                 closeRangeStayTimer = 0f;
                 RecordAttackChoice("P3_Burrow");
@@ -8536,7 +8636,7 @@ public class BossController : MonoBehaviour
             }
 
             float roll = UnityEngine.Random.value;
-            if (roll < 0.52f && !WasRecentlyUsed("P3_ElasticCombo"))
+            if ((roll < 0.52f || WasRecentlyUsed("P3_UpSolo")) && !WasRecentlyUsed("P3_ElasticCombo"))
             {
                 RecordAttackChoice("P3_ElasticCombo");
                 activeActionCoroutine = StartCoroutine(Phase3ElasticComboRoutine());
@@ -8835,8 +8935,10 @@ public class BossController : MonoBehaviour
                 yield return null;
             }
 
-            // Follow-up do Punch agora é SEMPRE o Giro 360° (75% em combate, 100% no Sandbox)!
-            if ((forceFollowUpSpin || UnityEngine.Random.value < 0.75f) && !IsDead && !IsStunned)
+            bool inSpinRange = playerTransform != null &&
+                Vector3.ProjectOnPlane(playerTransform.position - transform.position, Vector3.up).magnitude
+                    <= Mathf.Clamp(spin360HitRadius, 3f, 12f);
+            if ((forceFollowUpSpin || (inSpinRange && !recentAttackHistory.Contains("P2_Spin360"))) && !IsDead && !IsStunned)
             {
                 chainIntoSpin360 = true;
             }
@@ -8870,6 +8972,7 @@ public class BossController : MonoBehaviour
 
         if (chainIntoSpin360 && !IsDead && !IsStunned)
         {
+            RecordAttackChoice("P2_Spin360");
             activeActionCoroutine = StartCoroutine(BossSpin360Routine());
         }
     }
@@ -9366,8 +9469,7 @@ public class BossController : MonoBehaviour
             isCastingSpell = false;
             activeActionCoroutine = null;
 
-            meleeTimer = 1.30f;
-            globalActionCooldownEndTime = Time.time + 1.25f;
+            SetAttackRecovery(1.30f, canChain: true);
 
             if (agent != null && agent.enabled)
             {
@@ -9427,7 +9529,7 @@ public class BossController : MonoBehaviour
             if (playerTransform == null) playerTransform = FindPlayerTransform();
             if (playerTransform != null)
             {
-                Vector3 toP = Vector3.ProjectOnPlane(playerTransform.position - transform.position, Vector3.up);
+                Vector3 toP = Vector3.ProjectOnPlane(PredictGroundTarget(0.38f, 3f) - transform.position, Vector3.up);
                 if (toP.sqrMagnitude > 0.001f)
                     transform.rotation = Quaternion.LookRotation(toP.normalized, Vector3.up);
             }
@@ -9436,30 +9538,32 @@ public class BossController : MonoBehaviour
             Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
 
-            // 3x mais longe (~45 metros atravessando toda a arena!) + 26 espinhos desordenados!
             const float totalLength = 46.0f;
-
-            // 1. Linha cristalina de fissura no chão SEMPRE visível antes da erupção (0.30s — rápido e legível!)
+            // A faixa cobre o raio dos espinhos e o desvio lateral, inclusive nas extremidades.
             lineTelegraph = new GameObject("VFX_FastSpikeLineTelegraph");
             lineTelegraph.transform.position = originGround + Vector3.up * 0.10f;
             LineRenderer lr = lineTelegraph.AddComponent<LineRenderer>();
             lr.positionCount = 2;
             lr.useWorldSpace = true;
-            lr.startWidth = 1.65f;
-            lr.endWidth = 0.95f;
+            const float firstSpike = 2.2f;
+            const float hitRadius = 2.05f;
+            const float lateralJitter = 0.25f;
+            lr.alignment = LineAlignment.TransformZ;
+            lineTelegraph.transform.rotation = Quaternion.LookRotation(Vector3.up, fwd);
+            lr.startWidth = lr.endWidth = 2f * (hitRadius + lateralJitter);
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
             Material sharedSpikeLineMat = ToxicSmokeZone.GetSharedSpritesDefaultMaterial();
             if (sharedSpikeLineMat != null) lr.sharedMaterial = sharedSpikeLineMat;
-            lr.startColor = new Color(1f, 0.22f, 0.55f, 0.88f);
-            lr.endColor = new Color(0.25f, 0.96f, 1f, 0.82f);
-            lr.SetPosition(0, originGround + Vector3.up * 0.10f + fwd * 1.4f);
-            lr.SetPosition(1, originGround + Vector3.up * 0.10f + fwd * totalLength);
+            lr.startColor = new Color(1f, 0.22f, 0.55f, 0.42f);
+            lr.endColor = new Color(0.25f, 0.96f, 1f, 0.34f);
+            lr.SetPosition(0, originGround + Vector3.up * 0.10f + fwd * (firstSpike - hitRadius));
+            lr.SetPosition(1, originGround + Vector3.up * 0.10f + fwd * (totalLength + hitRadius));
 
             PlayPillarSummonSound();
             TriggerCameraShake(0.18f, 0.12f);
 
-            yield return new WaitForSeconds(0.30f);
+            yield return new WaitForSeconds(0.52f);
             if (IsDead || IsStunned) yield break;
 
             if (lineTelegraph != null) { Destroy(lineTelegraph); lineTelegraph = null; }
@@ -9474,15 +9578,14 @@ public class BossController : MonoBehaviour
 
             // 2. Erupção CAÓTICA/BAGUNÇADA em cascata ultrarrápida (até ~46m!), espinhos menores e inclinados para frente tentando furar!
             PlaySuperAttack360Sound();
-            float cursorDist = 2.2f;
+            float cursorDist = firstSpike;
             int spawnedIdx = 0;
 
             while (cursorDist <= totalLength && spawnedIdx < 32)
             {
                 if (IsDead || IsStunned) yield break;
 
-                // Espaçamento irregular + desvio lateral caótico + tamanhos diferentes!
-                float latOffset = UnityEngine.Random.Range(-1.45f, 1.45f);
+                float latOffset = UnityEngine.Random.Range(-lateralJitter, lateralJitter);
                 Vector3 rawPos = originGround + fwd * cursorDist + right * latOffset;
                 Vector3 targetGround = ResolveGroundPosition(rawPos, originGround.y);
                 Vector3 startUnder = targetGround + Vector3.down * 3.0f;
@@ -9505,7 +9608,7 @@ public class BossController : MonoBehaviour
                     SpikeDamageDealer dealer = spikeObj.GetComponent<SpikeDamageDealer>();
                     if (dealer == null) dealer = spikeObj.AddComponent<SpikeDamageDealer>();
                     dealer.damage = Mathf.Min(wideSpikeDamage, 32);
-                    dealer.eruptionHitRadius = 2.05f;
+                    dealer.eruptionHitRadius = hitRadius;
                     dealer.minSolidRadius = 0.95f;
                     dealer.maxSolidRadius = 1.55f;
 
@@ -9551,8 +9654,7 @@ public class BossController : MonoBehaviour
             isCastingSpell = false;
             activeActionCoroutine = null;
 
-            meleeTimer = 1.30f;
-            globalActionCooldownEndTime = Time.time + 1.25f;
+            SetAttackRecovery(1.30f, canChain: true);
 
             if (agent != null && agent.enabled)
             {
@@ -10449,8 +10551,7 @@ public class BossController : MonoBehaviour
             isAttacking = false;
             activeActionCoroutine = null;
 
-            meleeTimer = phase3FrenzyActivated ? 0.95f : 1.15f;
-            globalActionCooldownEndTime = Time.time + (phase3FrenzyActivated ? 0.90f : 1.10f);
+            SetAttackRecovery(phase3FrenzyActivated ? 0.95f : 1.15f, canChain: true);
 
             if (agent != null && agent.enabled)
             {
@@ -10553,8 +10654,7 @@ public class BossController : MonoBehaviour
             isAttacking = false;
             activeActionCoroutine = null;
 
-            meleeTimer = phase3FrenzyActivated ? 1.05f : 1.30f;
-            globalActionCooldownEndTime = Time.time + (phase3FrenzyActivated ? 1.00f : 1.25f);
+            SetAttackRecovery(phase3FrenzyActivated ? 1.05f : 1.30f, canChain: false);
 
             if (agent != null && agent.enabled)
             {
@@ -10656,7 +10756,7 @@ public class BossController : MonoBehaviour
                 ? Vector3.Distance(new Vector3(transform.position.x, 0f, transform.position.z), new Vector3(playerTransform.position.x, 0f, playerTransform.position.z))
                 : 99f;
 
-            if ((distAfterHit1 <= p3UpHitRange + 0.8f || UnityEngine.Random.value < 0.72f) && !IsDead && !IsStunned)
+            if (distAfterHit1 <= p3UpHitRange && !IsDead && !IsStunned)
             {
                 // === HIT 2: UPPERCUT ELÁSTICO LINEAR (Attack_Uppercut — melee puro sem ácido e sem hitstop no ar!) ===
                 BeginDebugAttackTracking("Fase 3: Combo -> Uppercut");
@@ -10726,8 +10826,7 @@ public class BossController : MonoBehaviour
             isExecutingCombo = false;
             activeActionCoroutine = null;
 
-            meleeTimer = phase3FrenzyActivated ? 1.10f : 1.35f;
-            globalActionCooldownEndTime = Time.time + (phase3FrenzyActivated ? 1.05f : 1.30f);
+            SetAttackRecovery(phase3FrenzyActivated ? 1.10f : 1.35f, canChain: false);
 
             if (agent != null && agent.enabled)
             {
@@ -10859,7 +10958,7 @@ public class BossController : MonoBehaviour
         }
     }
 
-    private IEnumerator SharpBlurTeleportRoutine()
+    private IEnumerator SharpBlurTeleportRoutine(float orbitSide = 0f)
     {
         if (playerTransform == null || isTeleporting) yield break;
 
@@ -10889,6 +10988,16 @@ public class BossController : MonoBehaviour
             if (dirFromPlayer == Vector3.zero) dirFromPlayer = -playerTransform.forward;
 
             Vector3 targetTeleportPos = playerPos + (dirFromPlayer * teleportDistanceOffset);
+            // Intercepta pelo lado de fuga antes de criar o holograma. Não corrige a mira depois.
+            if (orbitSide != 0f)
+            {
+                Vector3 tangent = Vector3.Cross(Vector3.up, -dirFromPlayer).normalized;
+                Vector3 cutOff = playerPos + (dirFromPlayer + tangent * orbitSide * 1.6f).normalized * teleportDistanceOffset;
+                if (NavMesh.SamplePosition(playerTransform.position, out NavMeshHit start, 1.5f, NavMesh.AllAreas)
+                    && NavMesh.SamplePosition(cutOff, out NavMeshHit end, 1.2f, NavMesh.AllAreas)
+                    && !NavMesh.Raycast(start.position, end.position, out _, NavMesh.AllAreas))
+                    targetTeleportPos = end.position;
+            }
 
             // Snap seguro no NavMesh
             if (UnityEngine.AI.NavMesh.SamplePosition(targetTeleportPos, out UnityEngine.AI.NavMeshHit navHit, 5.0f, UnityEngine.AI.NavMesh.AllAreas))
