@@ -259,6 +259,32 @@ public class ExoMorphWeapon : MonoBehaviour
     [Tooltip("Prefab opcional de VFX instanciado no ponto de impacto ao acertar um inimigo.")]
     public GameObject hitImpactPrefab;
 
+    [Header("Áudio do Combate (SFX EXO-MORPH)")]
+    [Tooltip("Sons dos 3 golpes do combo frontal (0 = Sup. Dir., 1 = Sup. Esq., 2 = Duplo Inf.). Auto-carregados de Resources/SoundFX/ExoMorph se vazios.")]
+    public AudioClip[] comboSwingSfx;
+
+    [Tooltip("Pool de sons de impacto ao acertar inimigos (Dano 1..4). Auto-carregados de Resources/SoundFX/ExoMorph se vazios.")]
+    public AudioClip[] hitImpactSfx;
+
+    [Tooltip("Som da Cravada Hidráulica de 4 braços (Botão Direito).")]
+    public AudioClip skillQuadSfx;
+
+    [Tooltip("Som do Expurgo Térmico / escape de vapor quando o Botão Direito dispara em Sobrepressão (>=60%).")]
+    public AudioClip thermalVentSfx;
+
+    [Tooltip("Som de aquecimento e resfriamento durante o Superaquecimento (100% -> 0%).")]
+    public AudioClip overheatSfx;
+
+    [Tooltip("Som de recolher/abrir as garras na tecla G (efeito interno de capacete).")]
+    public AudioClip retractSfx;
+
+    [Range(0f, 1.2f)] public float comboSfxVolume = 0.82f;
+    [Range(0f, 1.2f)] public float hitSfxVolume = 0.78f;
+    [Range(0f, 1.2f)] public float skillSfxVolume = 0.92f;
+    [Range(0f, 1.2f)] public float thermalVentSfxVolume = 0.85f;
+    [Range(0f, 1.2f)] public float overheatSfxVolume = 0.82f;
+    [Range(0f, 1.2f)] public float retractSfxVolume = 0.80f;
+
     [Header("Áudio da Ultimate (Crystal Watcher SFX)")]
     [Tooltip("Som de carregamento da Ultimate (CrystalWatcher/charging.mp3).")]
     public AudioClip ultChargeSfx;
@@ -340,6 +366,12 @@ public class ExoMorphWeapon : MonoBehaviour
     private Tier4EffectManager tier4Manager;
     private WeaponOffset weaponOffset;
 
+    // Fontes de áudio do combate (roteadas ao GlobalAudioManager)
+    private AudioSource swingSfxSource;
+    private AudioSource hitSfxSource;
+    private AudioSource overheatSfxSource;
+    private int lastHitClipIndex = -1;
+
     // Controle de poses articuladas dos 4 braços
     private readonly Dictionary<ExoArmId, ArticulatedArmRig> armRigs = new Dictionary<ExoArmId, ArticulatedArmRig>();
     private readonly List<Transform> tipTransforms = new List<Transform>();
@@ -367,6 +399,7 @@ public class ExoMorphWeapon : MonoBehaviour
         BuildArticulatedPrototypeVisuals(transform, isDisplayReplica: false);
         BindVisualReferences();
         InitializeArticulatedRigs();
+        ResolveCombatAudioClips();
     }
 
     private void Start()
@@ -389,6 +422,7 @@ public class ExoMorphWeapon : MonoBehaviour
         backpackRecoilZ = 0f;
         backpackRecoilZTarget = 0f;
         ReleaseMovementBrake();
+        StopOverheatSfx();
         CleanupTempVfxAndMarks();
         if (thermalHudCanvas != null) thermalHudCanvas.gameObject.SetActive(false);
         RestoreArmsToIdle();
@@ -518,6 +552,8 @@ public class ExoMorphWeapon : MonoBehaviour
                 StartCoroutine(SpawnOverheatSteamPuffRoutine());
             }
 
+            UpdateOverheatSfxVolume();
+
             // Ponteiras e nós dorsais piscando em vermelho crítico
             if (!isExternalControlActive)
             {
@@ -529,6 +565,7 @@ public class ExoMorphWeapon : MonoBehaviour
             {
                 isOverheated = false;
                 currentHeat = 0f;
+                StopOverheatSfx();
                 if (!isRetracted && !isExternalControlActive)
                 {
                     RestoreArmsToIdle();
@@ -597,6 +634,7 @@ public class ExoMorphWeapon : MonoBehaviour
             rig.forearmExtension = 0f;
         }
 
+        StartOverheatSfx();
         StartCoroutine(SpawnOverheatSteamPuffRoutine());
         UpdatePressureGaugeVisuals();
         Debug.Log("[ExoMorphWeapon] SUPERAQUECIMENTO (100%)! Armas travadas por " + overheatLockoutDuration.ToString("F1") + "s para resfriamento.");
@@ -611,6 +649,7 @@ public class ExoMorphWeapon : MonoBehaviour
         bool wasInOverpressure = IsInOverpressure;
         isOverheated = false;
         overheatRemaining = 0f;
+        StopOverheatSfx();
         currentHeat = 100f;
         UpdatePressureGaugeVisuals();
         return wasInOverpressure;
@@ -976,6 +1015,8 @@ public class ExoMorphWeapon : MonoBehaviour
         isOverheated = false;
         overheatRemaining = 0f;
 
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
         EnsureThermalHUD();
         SnapToBackAnchor();
         RestoreArmsToIdle();
@@ -989,6 +1030,11 @@ public class ExoMorphWeapon : MonoBehaviour
 
         isRetracted = retracted;
         lastBufferedAttackTime = -999f;
+
+        if (!immediate && isEquipped)
+        {
+            PlayRetractSfx(retracted);
+        }
 
         if (retracted)
         {
@@ -1210,7 +1256,8 @@ public class ExoMorphWeapon : MonoBehaviour
                 lightStepDuration / speedMult,
                 recoilPitch: 8f,
                 swingHeat: lightSwingHeatCost,
-                hitBonusHeat: lightHitExtraHeat));
+                hitBonusHeat: lightHitExtraHeat,
+                comboIndex: 0));
         }
         else if (comboStep == 2)
         {
@@ -1222,7 +1269,8 @@ public class ExoMorphWeapon : MonoBehaviour
                 lightStepDuration / speedMult,
                 recoilPitch: 8f,
                 swingHeat: lightSwingHeatCost,
-                hitBonusHeat: lightHitExtraHeat));
+                hitBonusHeat: lightHitExtraHeat,
+                comboIndex: 1));
         }
         else
         {
@@ -1234,7 +1282,8 @@ public class ExoMorphWeapon : MonoBehaviour
                 finisherStepDuration / speedMult,
                 recoilPitch: 13f,
                 swingHeat: finisherSwingHeatCost,
-                hitBonusHeat: finisherHitExtraHeat));
+                hitBonusHeat: finisherHitExtraHeat,
+                comboIndex: 2));
             comboStep = 0;
 
             if (postFinisherPause > 0.01f && !isOverheated)
@@ -1262,7 +1311,8 @@ public class ExoMorphWeapon : MonoBehaviour
         float duration,
         float recoilPitch,
         float swingHeat,
-        float hitBonusHeat)
+        float hitBonusHeat,
+        int comboIndex)
     {
         float windupTime = duration * 0.26f;
         float strikeTime = duration * 0.36f;
@@ -1303,8 +1353,9 @@ public class ExoMorphWeapon : MonoBehaviour
             SetArmMotion(arm, ArmMotionState.Thrust, upperExt, forearmExt, strikeTime);
         }
         SetTipEmissionColor(activeFlash, inOverpressure ? 3.0f : 2.3f);
+        PlayComboSwingSfx(comboIndex, inOverpressure);
 
-        int hitCount = PerformNarrowPierceHit(range, pierceWidth, pierceHeight, baseDamage, knockback, alignToCenter: false, applyOverpressureSlow: false, applyThermalMark: false);
+        int hitCount = PerformNarrowPierceHit(range, pierceWidth, pierceHeight, baseDamage, knockback, alignToCenter: false, applyOverpressureSlow: false, applyThermalMark: false, heavyImpact: comboIndex >= 2);
         AddThermalHeat(swingHeat + (hitCount > 0 ? hitBonusHeat : 0f));
 
         float tStrike = 0f;
@@ -1445,14 +1496,17 @@ public class ExoMorphWeapon : MonoBehaviour
             SetArmMotion(id, ArmMotionState.HydraulicThrust, upperExt, forearmExt, hydraulicThrustDuration);
         }
         SetTipEmissionColor(Color.Lerp(chargeTipColor, Color.white, isOverpressured ? 0.65f : 0.40f), isOverpressured ? 3.8f : 2.8f);
+        PlaySkillQuadSfx(isOverpressured);
 
         float firstKnockback = isOverpressured ? hydraulicKnockback * 0.35f : hydraulicKnockback;
-        int hitCount = PerformNarrowPierceHit(effectiveRange, hydraulicWidth, pierceHeight, hydraulicDamage, firstKnockback, alignToCenter: true, applyOverpressureSlow: isOverpressured, applyThermalMark: true);
+        int hitCount = PerformNarrowPierceHit(effectiveRange, hydraulicWidth, pierceHeight, hydraulicDamage, firstKnockback, alignToCenter: true, applyOverpressureSlow: isOverpressured, applyThermalMark: true, heavyImpact: true);
 
         if (isOverpressured)
         {
             // Expurgo Térmico: libera onda de choque de vapor pressurizado ao longo dos 4.5m!
             yield return new WaitForSeconds(0.15f);
+
+            PlayThermalVentSfx();
 
             Vector3 fwd = playerTransform != null ? playerTransform.forward : transform.forward;
             fwd.y = 0f;
@@ -1461,7 +1515,7 @@ public class ExoMorphWeapon : MonoBehaviour
             Vector3 detOrigin = (playerTransform != null ? playerTransform.position : transform.position) + Vector3.up * 0.95f;
             StartCoroutine(SpawnOverpressureShockwaveVfx(detOrigin, fwd, effectiveRange));
 
-            int detHits = PerformNarrowPierceHit(effectiveRange + 0.30f, hydraulicWidth * 1.30f, pierceHeight, thermalVentBonusDamage, hydraulicKnockback * 1.05f, alignToCenter: false, applyOverpressureSlow: true, applyThermalMark: true);
+            int detHits = PerformNarrowPierceHit(effectiveRange + 0.30f, hydraulicWidth * 1.30f, pierceHeight, thermalVentBonusDamage, hydraulicKnockback * 1.05f, alignToCenter: false, applyOverpressureSlow: true, applyThermalMark: true, heavyImpact: true);
 
             if (hitCount > 0 || detHits > 0)
             {
@@ -1642,7 +1696,8 @@ public class ExoMorphWeapon : MonoBehaviour
         float knockbackForce,
         bool alignToCenter = false,
         bool applyOverpressureSlow = false,
-        bool applyThermalMark = false)
+        bool applyThermalMark = false,
+        bool heavyImpact = false)
     {
         if (playerTransform == null) return 0;
 
@@ -1762,7 +1817,215 @@ public class ExoMorphWeapon : MonoBehaviour
             }
         }
 
+        if (enemiesHitCount > 0)
+        {
+            PlayHitImpactSfx(heavyImpact);
+        }
+
         return enemiesHitCount;
+    }
+
+    // ========================================================================
+    // Áudio do Combate (GlobalAudioManager)
+    // ========================================================================
+
+    private void ResolveCombatAudioClips()
+    {
+        if (comboSwingSfx == null || comboSwingSfx.Length < 3)
+        {
+            AudioClip[] existing = comboSwingSfx;
+            comboSwingSfx = new AudioClip[3];
+            if (existing != null)
+            {
+                for (int i = 0; i < Mathf.Min(existing.Length, 3); i++) comboSwingSfx[i] = existing[i];
+            }
+        }
+        if (comboSwingSfx[0] == null) comboSwingSfx[0] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Combo_01");
+        if (comboSwingSfx[1] == null) comboSwingSfx[1] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Combo_02");
+        if (comboSwingSfx[2] == null) comboSwingSfx[2] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Combo_03");
+
+        if (hitImpactSfx == null || hitImpactSfx.Length < 4)
+        {
+            AudioClip[] existing = hitImpactSfx;
+            hitImpactSfx = new AudioClip[4];
+            if (existing != null)
+            {
+                for (int i = 0; i < Mathf.Min(existing.Length, 4); i++) hitImpactSfx[i] = existing[i];
+            }
+        }
+        if (hitImpactSfx[0] == null) hitImpactSfx[0] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Hit_01");
+        if (hitImpactSfx[1] == null) hitImpactSfx[1] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Hit_02");
+        if (hitImpactSfx[2] == null) hitImpactSfx[2] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Hit_03");
+        if (hitImpactSfx[3] == null) hitImpactSfx[3] = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Hit_04");
+
+        if (skillQuadSfx == null) skillQuadSfx = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Skill_Quad");
+        if (thermalVentSfx == null) thermalVentSfx = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_ThermalVent");
+        if (overheatSfx == null) overheatSfx = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Overheat");
+        if (retractSfx == null) retractSfx = Resources.Load<AudioClip>("SoundFX/ExoMorph/ExoMorph_Retract");
+    }
+
+    private void EnsureCombatAudioSources()
+    {
+        if (swingSfxSource == null) swingSfxSource = CreateCombatAudioSource();
+        if (hitSfxSource == null) hitSfxSource = CreateCombatAudioSource();
+        if (overheatSfxSource == null) overheatSfxSource = CreateCombatAudioSource();
+
+        if (GlobalAudioManager.Instance != null && GlobalAudioManager.Instance.sfxGroup != null)
+        {
+            var group = GlobalAudioManager.Instance.sfxGroup;
+            swingSfxSource.outputAudioMixerGroup = group;
+            hitSfxSource.outputAudioMixerGroup = group;
+            overheatSfxSource.outputAudioMixerGroup = group;
+        }
+    }
+
+    private AudioSource CreateCombatAudioSource()
+    {
+        AudioSource src = gameObject.AddComponent<AudioSource>();
+        src.playOnAwake = false;
+        src.spatialBlend = 0f;
+        src.loop = false;
+        if (GlobalAudioManager.Instance != null && GlobalAudioManager.Instance.sfxGroup != null)
+        {
+            src.outputAudioMixerGroup = GlobalAudioManager.Instance.sfxGroup;
+        }
+        return src;
+    }
+
+    private void PlayComboSwingSfx(int comboIndex, bool inOverpressure)
+    {
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
+        if (comboSwingSfx == null || comboSwingSfx.Length == 0) return;
+
+        int idx = Mathf.Clamp(comboIndex, 0, comboSwingSfx.Length - 1);
+        AudioClip clip = comboSwingSfx[idx];
+        if (clip == null) return;
+
+        float vol = Mathf.Clamp01(comboSfxVolume * GlobalAudioManager.SFXVolumeMultiplier);
+        if (vol <= 0.001f) return;
+
+        float basePitch = idx == 0 ? 1.00f : (idx == 1 ? 1.04f : 0.94f);
+        swingSfxSource.pitch = basePitch + (inOverpressure ? 0.05f : 0f) + Random.Range(-0.03f, 0.03f);
+        swingSfxSource.PlayOneShot(clip, vol);
+    }
+
+    private void PlayHitImpactSfx(bool heavyImpact)
+    {
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
+        if (hitImpactSfx == null || hitImpactSfx.Length == 0) return;
+
+        int chosenIndex = -1;
+        if (heavyImpact && hitImpactSfx.Length >= 4 && hitImpactSfx[3] != null && Random.value < 0.65f)
+        {
+            chosenIndex = 3;
+        }
+        else
+        {
+            int attempts = 4;
+            while (attempts-- > 0)
+            {
+                int candidate = Random.Range(0, hitImpactSfx.Length);
+                if (hitImpactSfx[candidate] != null && (hitImpactSfx.Length == 1 || candidate != lastHitClipIndex))
+                {
+                    chosenIndex = candidate;
+                    break;
+                }
+            }
+            if (chosenIndex < 0)
+            {
+                for (int i = 0; i < hitImpactSfx.Length; i++)
+                {
+                    if (hitImpactSfx[i] != null) { chosenIndex = i; break; }
+                }
+            }
+        }
+
+        if (chosenIndex < 0) return;
+        lastHitClipIndex = chosenIndex;
+
+        float vol = Mathf.Clamp01(hitSfxVolume * (heavyImpact ? 1.08f : 1.0f) * GlobalAudioManager.SFXVolumeMultiplier);
+        if (vol <= 0.001f) return;
+
+        hitSfxSource.pitch = (heavyImpact ? 0.92f : 1.00f) + Random.Range(-0.06f, 0.06f);
+        hitSfxSource.PlayOneShot(hitImpactSfx[chosenIndex], vol);
+    }
+
+    private void PlaySkillQuadSfx(bool isOverpressured)
+    {
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
+        if (skillQuadSfx == null) return;
+
+        float vol = Mathf.Clamp01(skillSfxVolume * (isOverpressured ? 1.08f : 1.0f) * GlobalAudioManager.SFXVolumeMultiplier);
+        if (vol <= 0.001f) return;
+
+        swingSfxSource.pitch = isOverpressured ? 1.04f : 0.98f;
+        swingSfxSource.PlayOneShot(skillQuadSfx, vol);
+    }
+
+    private void PlayThermalVentSfx()
+    {
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
+        if (thermalVentSfx == null) return;
+
+        float vol = Mathf.Clamp01(thermalVentSfxVolume * GlobalAudioManager.SFXVolumeMultiplier);
+        if (vol <= 0.001f) return;
+
+        overheatSfxSource.Stop();
+        overheatSfxSource.clip = thermalVentSfx;
+        overheatSfxSource.loop = false;
+        overheatSfxSource.pitch = 1.05f;
+        overheatSfxSource.volume = vol;
+        overheatSfxSource.Play();
+    }
+
+    private void StartOverheatSfx()
+    {
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
+        if (overheatSfx == null) return;
+
+        float vol = Mathf.Clamp01(overheatSfxVolume * GlobalAudioManager.SFXVolumeMultiplier);
+        if (vol <= 0.001f) return;
+
+        overheatSfxSource.Stop();
+        overheatSfxSource.clip = overheatSfx;
+        overheatSfxSource.loop = false;
+        overheatSfxSource.pitch = 1.0f;
+        overheatSfxSource.volume = vol;
+        overheatSfxSource.Play();
+    }
+
+    private void UpdateOverheatSfxVolume()
+    {
+        if (overheatSfxSource == null || !overheatSfxSource.isPlaying) return;
+
+        float fade = overheatRemaining < 0.35f ? Mathf.Clamp01(overheatRemaining / 0.35f) : 1f;
+        overheatSfxSource.volume = Mathf.Clamp01(overheatSfxVolume * GlobalAudioManager.SFXVolumeMultiplier) * fade;
+    }
+
+    private void StopOverheatSfx()
+    {
+        if (overheatSfxSource != null && overheatSfxSource.isPlaying)
+        {
+            overheatSfxSource.Stop();
+        }
+    }
+
+    private void PlayRetractSfx(bool retracted)
+    {
+        ResolveCombatAudioClips();
+        EnsureCombatAudioSources();
+        if (retractSfx == null) return;
+
+        float vol = Mathf.Clamp01(retractSfxVolume * GlobalAudioManager.SFXVolumeMultiplier);
+        if (vol <= 0.001f) return;
+
+        swingSfxSource.pitch = retracted ? 0.94f : 1.12f;
+        swingSfxSource.PlayOneShot(retractSfx, vol);
     }
 
     private int CalculateFinalDamage(int baseDamage, out bool isCritical)

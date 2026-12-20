@@ -15,7 +15,7 @@ public class EnemyPoolManagerWindow : EditorWindow
 
     private const string RESOURCE_PATH = "Assets/_Project/Resources/DefaultEnemyPool.asset";
 
-    [MenuItem("EPTA Tools/Gerenciador de Inimigos (Enemy Pools)")]
+    [MenuItem("Tools/Plerotus/Inimigos & Drops/Gerenciador de Inimigos (Enemy Pools)", false, 30)]
     public static void OpenWindow()
     {
         EnemyPoolManagerWindow window = GetWindow<EnemyPoolManagerWindow>("Enemy Pool Manager");

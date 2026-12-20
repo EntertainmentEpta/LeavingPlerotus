@@ -11,7 +11,7 @@ public static class AddGlowToDrops
     private const string DropsFolderPath = "Assets/_Project/Items_and_Crafting/Drops";
     private const string EffectPrefabPath = "Assets/_Project/VFX/Texture Packs/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Light/CFXR3 LightGlow A (Loop).prefab";
 
-    [MenuItem("Tools/Add Glow To Drops")]
+    // [MenuItem("Tools/Add Glow To Drops")] // Arquivado (one-shot)
     public static void Execute()
     {
         // Load the effect prefab

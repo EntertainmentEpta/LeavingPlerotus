@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 public class RecipeGenerator
 {
-    [MenuItem("Tools/Generate New Meta Recipes")]
+    // [MenuItem("Tools/Generate New Meta Recipes")] // Arquivado (one-shot)
     public static void Generate()
     {
         // 1. Equipment Data: Mapa de Sinergias

@@ -61,7 +61,7 @@ public class RoomControllerEnemyPopulator : EditorWindow
     // MENU ENTRY
     // =========================================================
 
-    [MenuItem("EPTA Tools/Populate Room Enemy Pools")]
+    [MenuItem("Tools/Plerotus/Inimigos & Drops/Popular Pools de Inimigos nas Salas", false, 31)]
     public static void PopulateAllRoomControllers()
     {
         EnemyPoolConfig centralConfig = AssetDatabase.LoadAssetAtPath<EnemyPoolConfig>("Assets/_Project/Resources/DefaultEnemyPool.asset");
@@ -191,7 +191,7 @@ public class RoomControllerEnemyPopulator : EditorWindow
         EditorUtility.DisplayDialog("EPTA Tools — Enemy Pools", summary, "OK");
     }
 
-    [MenuItem("EPTA Tools/Setup All Enemy Drops & Weights")]
+    // [MenuItem("EPTA Tools/Setup All Enemy Drops & Weights")] // Coberto por Aplicar Balanceamento Completo
     public static void SetupAllEnemyDrops()
     {
         GameObject essencePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Items_and_Crafting/Drops Prefabs/Essência.prefab");
@@ -320,7 +320,7 @@ public class RoomControllerEnemyPopulator : EditorWindow
         AssetDatabase.Refresh();
     }
 
-    [MenuItem("EPTA Tools/Apply Full Balance & Populate Everything")]
+    [MenuItem("Tools/Plerotus/Inimigos & Drops/Aplicar Balanceamento Completo & Drops", false, 32)]
     public static void ApplyFullBalanceAndPopulateEverything()
     {
         PopulateAllRoomControllers();

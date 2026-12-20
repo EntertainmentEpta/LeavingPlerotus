@@ -3,7 +3,7 @@ using UnityEditor;
 
 public class HitImpactGenerator
 {
-    [MenuItem("Tools/VFX/Gerar Hit Impact (Corte)")]
+    // [MenuItem("Tools/VFX/Gerar Hit Impact (Corte)")] // Arquivado (one-shot)
     public static void GenerateSlashImpact()
     {
         string originalPath = "Assets/_Project/Art/VFX/HIt/hitImpactPrefab.prefab";

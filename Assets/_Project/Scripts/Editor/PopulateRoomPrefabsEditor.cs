@@ -10,7 +10,7 @@ using System.IO;
 /// </summary>
 public class PopulateRoomPrefabsEditor : EditorWindow
 {
-    [MenuItem("RogueLike/Popular Coletáveis em Todas as Salas")]
+    [MenuItem("Tools/Plerotus/Mapas/Popular Coletáveis nas Salas", false, 23)]
     public static void PopulateAllRoomPrefabs()
     {
         int modifiedCount = 0;

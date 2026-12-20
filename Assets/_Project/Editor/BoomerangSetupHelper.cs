@@ -50,7 +50,7 @@ public static class BoomerangSetupHelper
         BuildAllBoomerangAssets();
     }
 
-    [MenuItem("Tools/Boomerang/Reconstruir Prefab e Animator do Bumerangue")]
+    // [MenuItem("Tools/Boomerang/Reconstruir Prefab e Animator do Bumerangue")] // Arquivado (one-shot)
     public static void BuildAllBoomerangAssets()
     {
         ConfigureHumanoidFBX(ANIM_DRAW_FBX, false);
@@ -69,7 +69,7 @@ public static class BoomerangSetupHelper
         Debug.Log("[BoomerangSetupHelper] Prefabs, Material e AnimatorController do Bumerangue configurados com sucesso!");
     }
 
-    [MenuItem("Tools/Boomerang/Equipar Bumerangue no Player Agora (Play Mode)")]
+    [MenuItem("Tools/Plerotus/Armas/Glaive — Equipar no Player (Play Mode)", false, 42)]
     public static void EquipBoomerangOnPlayerNow()
     {
         if (!Application.isPlaying)

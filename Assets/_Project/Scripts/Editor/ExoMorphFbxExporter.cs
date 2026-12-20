@@ -13,13 +13,13 @@ public static class ExoMorphFbxExporter
     private const string DefaultPrefabPath = "Assets/_Project/Items_and_Crafting/ExoMorph/ExoMorph.prefab";
     private const string DefaultOutputFolder = "Assets/_Project/Items_and_Crafting/ExoMorph";
 
-    [MenuItem("Tools/EXO-MORPH/Exportar Protótipo para FBX (Pose Aranha - Blender)")]
+    [MenuItem("Tools/Plerotus/Armas/EXO-MORPH — Exportar FBX (Pose Aranha)", false, 40)]
     public static void ExportSpiderPoseFbx()
     {
         ExportExoMorphFbx(neutralRigPose: false, defaultFileName: "ExoMorph_Prototype_SpiderPose.fbx");
     }
 
-    [MenuItem("Tools/EXO-MORPH/Exportar Protótipo para FBX (Braços Estendidos / Rigging)")]
+    [MenuItem("Tools/Plerotus/Armas/EXO-MORPH — Exportar FBX (Braços Estendidos)", false, 41)]
     public static void ExportNeutralRigPoseFbx()
     {
         ExportExoMorphFbx(neutralRigPose: true, defaultFileName: "ExoMorph_Prototype_RigPose.fbx");

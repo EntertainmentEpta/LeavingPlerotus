@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 public class ItemDataBulkUpdater
 {
-    [MenuItem("Tools/Update Item ReturnsToBase")]
+    // [MenuItem("Tools/Update Item ReturnsToBase")] // Arquivado (one-shot)
     public static void UpdateItems()
     {
         string[] environmentalItems = new string[] {

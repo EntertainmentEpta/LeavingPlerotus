@@ -24,13 +24,13 @@ public class SetupBookPrefabsEditor : EditorWindow
         };
     }
 
-    [MenuItem("RogueLike/Caderno/Criar Prefabs do Livro (Chão e Estante)")]
+    // [MenuItem("RogueLike/Caderno/Criar Prefabs do Livro (Chão e Estante)")] // Arquivado (one-shot)
     public static void MenuCreateAllBookPrefabs()
     {
         CreateAllBookPrefabs(silent: false);
     }
 
-    [MenuItem("RogueLike/Caderno/Instanciar Estante Flutuante na Cena Atual")]
+    // [MenuItem("RogueLike/Caderno/Instanciar Estante Flutuante na Cena Atual")] // Arquivado (one-shot)
     public static void SpawnPedestalInCurrentScene()
     {
         string path = "Assets/_Project/Prefabs/Lore/FloatingBookPedestal.prefab";
@@ -58,7 +58,7 @@ public class SetupBookPrefabsEditor : EditorWindow
         }
     }
 
-    [MenuItem("RogueLike/Caderno/Testar Interface do Caderno (Abrir ou Fechar UI)")]
+    [MenuItem("Tools/Plerotus/Base & UI/Testar Interface do Caderno (Abrir ou Fechar)", false, 50)]
     public static void TestOpenJournalUI()
     {
         JournalBookUI ui = JournalBookUI.CreateOrGet();
@@ -69,7 +69,7 @@ public class SetupBookPrefabsEditor : EditorWindow
         }
     }
 
-    [MenuItem("RogueLike/Caderno/Destravar Todas as 18 Escrituras e Caderno")]
+    [MenuItem("Tools/Plerotus/Base & UI/Destravar Escrituras e Caderno", false, 51)]
     public static void MenuUnlockAllScriptures()
     {
         LoreManager.Instance.UnlockAllScripturesAndBook();

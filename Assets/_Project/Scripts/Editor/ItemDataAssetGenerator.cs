@@ -5,7 +5,7 @@ using System.IO;
 
 public class ItemDataAssetGenerator : Editor
 {
-    [MenuItem("Tools/RogueLike/⚒️ GERAR ASSET DATAS (ItemData)")]
+    // [MenuItem("Tools/RogueLike/⚒️ GERAR ASSET DATAS (ItemData)")] // Arquivado (one-shot)
     public static void GenerateItemDataAssets()
     {
         var config = ScriptableObject.CreateInstance<DropDataConfig>();
