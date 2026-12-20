@@ -15,7 +15,7 @@ public static class CalibrateGameBalanceAndDrops
     private const string ESSENCE_PREFAB_PATH = "Assets/_Project/Items_and_Crafting/Drops Prefabs/Essência.prefab";
     private const string DROPS_FOLDER = "Assets/_Project/Items_and_Crafting/Drops";
 
-    [MenuItem("EPTA Tools/Calibrate Game Balance and Drops")]
+    [MenuItem("Tools/Plerotus/Inimigos & Drops/Calibrar Balanceamento e Drops", false, 33)]
     public static void ExecuteCalibration()
     {
         Debug.Log("=================================================================");

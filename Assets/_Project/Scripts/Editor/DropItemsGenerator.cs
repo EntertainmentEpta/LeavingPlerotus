@@ -8,7 +8,7 @@ using System.IO;
 /// </summary>
 public class DropItemsGenerator : Editor
 {
-    [MenuItem("Tools/RogueLike/Gerar Todos os 32 Items de Drop")]
+    // [MenuItem("Tools/RogueLike/Gerar Todos os 32 Items de Drop")] // Arquivado (one-shot)
     public static void GenerateAllDropItems()
     {
         string folderPath = "Assets/Resources/Items/Drops";
@@ -76,7 +76,7 @@ public class DropItemsGenerator : Editor
             "OK");
     }
 
-    [MenuItem("Tools/RogueLike/Mostrar Tabela de Drops no Console")]
+    // [MenuItem("Tools/RogueLike/Mostrar Tabela de Drops no Console")] // Arquivado (one-shot)
     public static void ShowDropTable()
     {
         var config = ScriptableObject.CreateInstance<DropDataConfig>();

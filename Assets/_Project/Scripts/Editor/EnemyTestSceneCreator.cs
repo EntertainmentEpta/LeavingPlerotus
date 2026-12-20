@@ -8,7 +8,7 @@ using UnityEditor.SceneManagement;
 /// </summary>
 public class EnemyTestSceneCreator : EditorWindow
 {
-    [MenuItem("Tools/Create Enemy Test Scene")]
+    // [MenuItem("Tools/Create Enemy Test Scene")] // Arquivado (one-shot)
     public static void CreateTestScene()
     {
         // Cria nova cena

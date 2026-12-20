@@ -3,7 +3,7 @@ using UnityEditor;
 
 public class FixEnemyAudioSources
 {
-    [MenuItem("Tools/Fix Enemy AudioSources")]
+    // [MenuItem("Tools/Fix Enemy AudioSources")] // Arquivado (one-shot)
     public static void FixAllEnemies()
     {
         string[] guids = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_Project/Enemies" });

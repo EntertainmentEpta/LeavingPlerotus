@@ -267,6 +267,9 @@ def build_grid_tile(name, mode, materials, collection, location):
                     z = wall_z_from_dist(max(d_e, d_w, d_n, d_round))
                 else:
                     z = wall_z_from_dist(max(d_e, d_w, d_n))
+            elif mode == 'CONCAVE_CORNER':
+                r = math.hypot(FLOOR_END - x, FLOOR_END - y)
+                z = wall_z_from_dist(max(5.5 - r, x - FLOOR_END, y - FLOOR_END))
             elif mode == 'CORRIDOR_TURN':
                 if x > 0.0 and y > 0.0:
                     d_outer = math.hypot(x, y) - FLOOR_END
@@ -687,6 +690,9 @@ def main():
         'CORRIDOR_TURN': build_grid_tile(
             "Tile_09_Curva_Corredor", 'CORRIDOR_TURN', materials, base_col, (4 * gap, row_bot, 0.0)
         ),
+        'CONCAVE_CORNER': build_grid_tile(
+            "Tile_10_Canto_Concavo", 'CONCAVE_CORNER', materials, base_col, (5 * gap, row_bot, 0.0)
+        ),
     }
 
     # Guias visuais de conexão (não exportadas no FBX)
@@ -701,6 +707,7 @@ def main():
     create_connection_guide_for_tile(tiles['CORRIDOR'],       ('N', 'S'),           'CORRIDOR',       mat_seta, mat_limite, guide_col)
     create_connection_guide_for_tile(tiles['DEAD_END'],       ('S',),               'DEAD_END',       mat_seta, mat_limite, guide_col)
     create_connection_guide_for_tile(tiles['CORRIDOR_TURN'],  ('S', 'W'),           'CORRIDOR_TURN',  mat_seta, mat_limite, guide_col)
+    create_connection_guide_for_tile(tiles['CONCAVE_CORNER'], ('S', 'W'),           'CONCAVE_CORNER', mat_seta, mat_limite, guide_col)
 
     build_preview_room(tiles, ref_mat, prev_col, antivoid_col)
 

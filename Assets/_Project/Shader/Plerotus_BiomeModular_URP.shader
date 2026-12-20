@@ -2,13 +2,13 @@ Shader "Plerotus/BiomeModular_URP"
 {
     Properties
     {
-        [Header(Textura Principal (Opcional - Arte a Mao))]
+        [Header(Textura Principal Opcional)]
         [MainTexture] _BaseMap("Textura Base (2D)", 2D) = "white" {}
         [MainColor] _BaseColor("Cor do Piso Base", Color) = (0.31, 0.28, 0.46, 1)
         [Toggle] _UseWorldUV("Usar UV no Espaco do Mundo (Apaga Emendas)", Float) = 1.0
         _WorldUVScale("Escala UV Mundo (Metros por Repeticao)", Float) = 6.0
 
-        [Header(Normal Map (Opcional))]
+        [Header(Normal Map Opcional)]
         [Toggle(_NORMALMAP)] _EnableNormalMap("Ativar Normal Map", Float) = 0.0
         [Normal] _BumpMap("Normal Map", 2D) = "bump" {}
         _BumpScale("Forca do Normal", Range(0.0, 2.0)) = 1.0
@@ -17,12 +17,12 @@ Shader "Plerotus/BiomeModular_URP"
         _Metallic("Metalico", Range(0.0, 1.0)) = 0.0
         _Smoothness("Suavidade (Roughness Inverso)", Range(0.0, 1.0)) = 0.18
 
-        [Header(Macro Variacao World-Space (Quebra Repeticao))]
+        [Header(Macro Variacao World Space)]
         _MacroColor("Cor de Variacao Macro", Color) = (0.21, 0.19, 0.35, 1)
         _MacroScale("Escala Macro (Metros)", Float) = 14.0
         _MacroStrength("Forca da Variacao Macro", Range(0.0, 1.0)) = 0.45
 
-        [Header(Gradiente de Altura e Bevel (Piso vs Parede))]
+        [Header(Gradiente de Altura e Bevel)]
         [Toggle] _EnableHeightTint("Ativar Contraste Piso vs Parede", Float) = 1.0
         _WallColor("Cor do Topo da Parede / Anti-Void", Color) = (0.22, 0.20, 0.36, 1)
         _BevelColor("Cor da Rampa / Borda Chanfrada", Color) = (0.40, 0.36, 0.56, 1)
@@ -247,6 +247,7 @@ Shader "Plerotus/BiomeModular_URP"
             #pragma fragment frag
             #pragma multi_compile_instancing
 
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
             struct Attributes

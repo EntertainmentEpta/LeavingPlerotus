@@ -15,7 +15,7 @@ public class EptinhoGifImporterTool : AssetPostprocessor
     private const string OUTPUT_FOLDER = "Assets/_Project/Resources/Loading/Frames";
     private const string PLAYER_CANVAS_PREFAB_PATH = "Assets/_Project/Player/Player Canvas Real.prefab";
 
-    [MenuItem("Tools/RogueLike/Importar GIF do Eptinho (Loading)...")]
+    // [MenuItem("Tools/RogueLike/Importar GIF do Eptinho (Loading)...")] // Arquivado (one-shot)
     public static void ImportGifFromMenu()
     {
         string path = EditorUtility.OpenFilePanel(

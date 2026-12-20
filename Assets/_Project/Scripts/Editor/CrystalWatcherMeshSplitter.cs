@@ -18,7 +18,7 @@ public static class CrystalWatcherMeshSplitter
     private const string BodyMeshPath = OutputFolder + "/CrystalWatcher_Body.asset";
     private const string CoreMeshPath = OutputFolder + "/CrystalWatcher_CoreCrystal.asset";
 
-    [MenuItem("Tools/Crystal Watcher/Separar Cristal Central (2 Objetos)")]
+    // [MenuItem("Tools/Crystal Watcher/Separar Cristal Central (2 Objetos)")] // Arquivado (one-shot)
     public static void SplitCrystalWatcher()
     {
         ModelImporter importer = AssetImporter.GetAtPath(FbxPath) as ModelImporter;

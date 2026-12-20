@@ -131,7 +131,7 @@ public class EnemySetupTool : EditorWindow
     };
 
     // ── Menu entry ────────────────────────────────────────────────────────────
-    [MenuItem("Eptinho/Setup Inimigos (Todos)")]
+    // [MenuItem("Eptinho/Setup Inimigos (Todos)")] // Arquivado (one-shot)
     public static void RunSetup()
     {
         int created = 0, updated = 0, skipped = 0;

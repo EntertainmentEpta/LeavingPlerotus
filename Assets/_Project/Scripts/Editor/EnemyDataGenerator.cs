@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class EnemyDataGenerator
 {
-    [MenuItem("Tools/Generate Missing Enemy Data")]
+    // [MenuItem("Tools/Generate Missing Enemy Data")] // Arquivado (one-shot)
     public static void Generate()
     {
         CreateEnemyData("Geobionte", "Elite Tank", "Criatura colossal de pedra e cristais que absorve minerais do solo para reparar sua carapaça.", 450, 45, 10, "Assets/_Project/Enemies/Boss/Geobionte Data.asset");

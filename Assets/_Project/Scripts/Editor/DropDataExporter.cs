@@ -9,7 +9,7 @@ using System.IO;
 /// </summary>
 public class DropDataExporter : Editor
 {
-    [MenuItem("Tools/RogueLike/Exportar Drops em Formato CSV")]
+    // [MenuItem("Tools/RogueLike/Exportar Drops em Formato CSV")] // Arquivado (one-shot)
     public static void ExportAsCSV()
     {
         var config = ScriptableObject.CreateInstance<DropDataConfig>();
@@ -37,7 +37,7 @@ public class DropDataExporter : Editor
         DestroyImmediate(config);
     }
 
-    [MenuItem("Tools/RogueLike/Gerar Prefab Template de Item")]
+    // [MenuItem("Tools/RogueLike/Gerar Prefab Template de Item")] // Arquivado (one-shot)
     public static void GenerateItemTemplate()
     {
         // Cria um GameObject template
@@ -92,7 +92,7 @@ public class DropDataExporter : Editor
         Debug.Log($"[TEMPLATE] Salvo em {prefabPath}");
     }
 
-    [MenuItem("Tools/RogueLike/Listar Todos os Items (Copiar)")]
+    // [MenuItem("Tools/RogueLike/Listar Todos os Items (Copiar)")] // Arquivado (one-shot)
     public static void ListAllItemsForCopy()
     {
         var config = ScriptableObject.CreateInstance<DropDataConfig>();

@@ -9,7 +9,7 @@ using System.IO;
 /// </summary>
 public class AutoDropGenerator : Editor
 {
-    [MenuItem("Tools/RogueLike/⚡ GERAR TUDO UMA VEZ (32 Prefabs + Configuração)")]
+    // [MenuItem("Tools/RogueLike/⚡ GERAR TUDO UMA VEZ (32 Prefabs + Configuração)")] // Arquivado (one-shot)
     public static void GenerateEverythingAtOnce()
     {
         Debug.Log("═══════════════════════════════════════════════════");
@@ -128,7 +128,7 @@ public class AutoDropGenerator : Editor
         Debug.Log(message);
     }
 
-    [MenuItem("Tools/RogueLike/🔗 RELINK DROPS NOS INIMIGOS")]
+    // [MenuItem("Tools/RogueLike/🔗 RELINK DROPS NOS INIMIGOS")] // Arquivado (one-shot)
     public static void RelinkDropsOnExistingEnemies()
     {
         var config = ScriptableObject.CreateInstance<DropDataConfig>();

@@ -12,7 +12,7 @@ public static class CreateGameModeTerminalTool
     private const string TerminalObjectName = "GameModeTerminal";
     private const string MaterialsFolder = "Assets/_Project/Materials/ModeTerminal";
 
-    [MenuItem("Tools/Leaving Plerotus/Setup Mode Terminal na Base")]
+    [MenuItem("Tools/Plerotus/Base & UI/Setup Mode Terminal na Base", false, 52)]
     public static void SetupModeTerminalInBase()
     {
         Scene activeScene = SceneManager.GetActiveScene();

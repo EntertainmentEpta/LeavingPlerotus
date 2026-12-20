@@ -52,7 +52,7 @@ public class SpawnItemsSetupTool : Editor
         ("tinker",        "tinker",        "Tinker",        ItemTier.Uncommon),
     };
 
-    [MenuItem("Tools/RogueLike/⚙️ Setup SpawnItems Prefabs")]
+    // [MenuItem("Tools/RogueLike/⚙️ Setup SpawnItems Prefabs")] // Arquivado (one-shot)
     public static void SetupAllSpawnItemPrefabs()
     {
         int created = 0;
@@ -189,7 +189,7 @@ public class SpawnItemsSetupTool : Editor
         ("Quebradiço", "caracol_geodo")
     };
 
-    [MenuItem("Tools/RogueLike/⚙️ Setup Map Resources (Bolsa Sintética)")]
+    // [MenuItem("Tools/RogueLike/⚙️ Setup Map Resources (Bolsa Sintética)")] // Arquivado (one-shot)
     public static void SetupMapResources()
     {
         int updated = 0;
@@ -308,7 +308,7 @@ public class SpawnItemsSetupTool : Editor
     // Setup de Drop Resources (recursos de crafting: returnsToBase = true)
     // ─────────────────────────────────────────────────────────────────────────
 
-    [MenuItem("Tools/RogueLike/⚙️ Setup Drop Resources")]
+    // [MenuItem("Tools/RogueLike/⚙️ Setup Drop Resources")] // Arquivado (one-shot)
     public static void SetupDropResources()
     {
         int created = 0;
