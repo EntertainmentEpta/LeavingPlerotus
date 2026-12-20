@@ -2411,11 +2411,24 @@ public class BoomerangWeapon : MonoBehaviour
         }
     }
 
+    // A variante Flying Kite já lança com carga perfeita automática e cadência alta.
+    private float DirectBossMultiplier(DummyHealth enemy, float damageScale)
+    {
+        if (currentState != BoomerangState.Throw || isUltimateEnergizedThrow || damageScale < 1f ||
+            currentThrowBounceIndex != 0 || hitTargetsThisPhase.Count != 0) return 1f;
+        if (!enemy.TryGetComponent<BossController>(out _) && !enemy.TryGetComponent<CristalCasulo>(out _))
+            return 1f;
+
+        if (IsFlyingKiteActive) return 1.35f;
+        return Mathf.Lerp(1.6f, 2.15f, currentCharge01) + (isPerfectChargeThrow ? 0.45f : 0f);
+    }
+
     private void ApplyBoomerangDamageToEnemy(DummyHealth enemy, Vector3 hitPoint, Vector3 hitDirection, float damageScale = 1f)
     {
         if (enemy == null) return;
         int id = enemy.GetInstanceID();
         if (id == hitCasuloThisThrowId) return;
+        float bossMultiplier = DirectBossMultiplier(enemy, damageScale);
         if (damageScale >= 0.99f)
         {
             if (hitCooldowns.TryGetValue(id, out float cd) && Time.time < cd) return;
@@ -2465,8 +2478,11 @@ public class BoomerangWeapon : MonoBehaviour
             synergyDamageScale *= yoyoMult;
         }
 
-        int finalDamage = Mathf.Max(1, Mathf.RoundToInt(baseDmg * chargeMult * critMult * damageScale * synergyDamageScale));
-        enemy.TakeDamage(finalDamage, isCritical, false, true);
+        // O bônus é exclusivo do alvo direto. Efeitos em área e de item usam o dano original.
+        float rawDamage = baseDmg * chargeMult * critMult * damageScale * synergyDamageScale;
+        int effectDamage = Mathf.Max(1, Mathf.RoundToInt(rawDamage));
+        int directDamage = Mathf.Max(1, Mathf.RoundToInt(rawDamage * bossMultiplier));
+        enemy.TakeDamage(directDamage, isCritical, false, true);
 
         // Slow on Hit e Knockback dos atributos do jogador
         if (offensiveStats != null)
@@ -2485,8 +2501,8 @@ public class BoomerangWeapon : MonoBehaviour
         // Efeitos Tier 4 genéricos ao causar dano/acerto (Veneno, Sangramento, Sentinela, Bismutado, etc.)
         if (tier4EffectManager != null)
         {
-            tier4EffectManager.ApplyDamageDealtEffects(finalDamage);
-            tier4EffectManager.ApplyAreaDamageEffects(enemy.gameObject, finalDamage);
+            tier4EffectManager.ApplyDamageDealtEffects(effectDamage);
+            tier4EffectManager.ApplyAreaDamageEffects(enemy.gameObject, effectDamage);
             if (enemy.CurrentHealth > 0)
             {
                 tier4EffectManager.ApplyOnHitEffects(enemy.gameObject, isCritical);

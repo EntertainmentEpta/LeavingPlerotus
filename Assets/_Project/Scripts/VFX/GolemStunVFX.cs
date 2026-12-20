@@ -27,6 +27,7 @@ public class GolemSkyStunVFX : MonoBehaviour
 
     private enum Phase { Anticipation, Impact, Cancelled }
     private Phase phase = Phase.Anticipation;
+    public bool IsAnticipating => phase == Phase.Anticipation;
     private float phaseElapsed;
     private float cancelElapsed;
     private bool isLockedOn;
@@ -318,8 +319,10 @@ public class GolemSkyStunVFX : MonoBehaviour
 
     public void CancelAnticipation()
     {
-        if (phase == Phase.Impact) return;
+        if (!IsAnticipating) return;
         phase = Phase.Cancelled;
+        if (skyBeamCoreTransform != null) skyBeamCoreTransform.gameObject.SetActive(false);
+        if (skyBeamOuterTransform != null) skyBeamOuterTransform.gameObject.SetActive(false);
         cancelElapsed = 0f;
         if (activeAnticipationGlow != null)
         {
@@ -336,6 +339,12 @@ public class GolemSkyStunVFX : MonoBehaviour
         if (phase == Phase.Anticipation)
         {
             phaseElapsed += dt;
+            // Se o conjurador desaparecer sem confirmar o impacto, o aviso expira sem causar dano.
+            if (phaseElapsed > telegraphDuration + 0.5f)
+            {
+                CancelAnticipation();
+                return;
+            }
             float t = Mathf.Clamp01(phaseElapsed / telegraphDuration);
             UpdateAnticipation(t);
         }
@@ -352,8 +361,6 @@ public class GolemSkyStunVFX : MonoBehaviour
             float fade = 1f - Mathf.Clamp01(cancelElapsed / CancelFadeDuration);
             SetShaderFloat(telegraphMat, PropAlpha, fade * 0.65f);
             SetBeamReveal(guideBeamMat, 0f, 1f, fade * 0.4f);
-            SetBeamReveal(skyBeamCoreMat, 0f, 1f, fade * 0.4f);
-            SetBeamReveal(skyBeamOuterMat, 0f, 1f, fade * 0.3f);
             if (centerLight != null) centerLight.intensity *= fade;
             if (cancelElapsed >= CancelFadeDuration)
                 Destroy(gameObject);
